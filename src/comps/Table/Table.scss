@@ -78,10 +78,20 @@ body{
             border-radius: var(--table-footer-radius);
         }
         &:nth-child(even){
-            background: var(--table-row-even);
+            &:not(.--selected-row, .--row-head){
+                background: var(--table-row-even);
+            }
+            &.--selected-row{
+                background: var(--table-row-selected-bg, var(--table-row-even));
+            }
         }
         &:nth-child(odd){
-            background: var(--table-row-odd);
+            &:not(.--selected-row, .--row-head){
+                background: var(--table-row-odd);
+            }
+            &.--selected-row{
+                background: var(--table-row-selected-bg, var(--table-row-odd));
+            }
         }
         &.--row-head{
             font-weight: var(--table-head-font-weight);
@@ -112,6 +122,16 @@ body{
             &.--selector{
                 min-width: var(--table-col-selector-size) !important;
                 max-width: var(--table-col-selector-size);
+            }
+        }
+
+        &.--selected-row{
+            box-shadow: var(--table-row-selected-shadow, none);
+            border: var(--table-row-selected-border, none);
+            &:hover {
+                box-shadow: var(--table-row-selected-shadow-hover, none);
+                background: var(--table-row-selected-bg-hover, var(--table-row-hover));
+                border: var(--table-row-selected-border-hover, none);
             }
         }
 

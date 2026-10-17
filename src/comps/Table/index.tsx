@@ -54,6 +54,7 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
         loadingMessage,
         spinner,
         emptyMessage,
+        selectedRows,
         onSort,
         onRowClick,
         onRowSelectToggle,
@@ -135,7 +136,6 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
         }
     }))
 
-    
     return <Box as={`--table ${(hoverable ?? true) ? `--hoverable` : ``} flex cols rel ${className}`} ref={_tableRef}>
         {_header == true && <TRow 
             sortBy={_sortBy}
@@ -178,6 +178,7 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
             onRowClick={onRowClick}
             rowClassName={rowClassName}
             selectable={selectableRows}
+            selected={selectedRows?.includes((row as dynamic).id)}
             onSelect={onRowSelectToggle}
             onContextMenu={onRowContextMenu} />)}
         {isEmpty && renderEmpty()}

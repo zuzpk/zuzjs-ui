@@ -22,6 +22,9 @@ body{
 
     --calendar-column-border-x: rgb(from var(--border-primary) r g b / 0.65);
     --calendar-column-border-y: rgb(from var(--border-primary) r g b / 0.35);
+
+    --time-knob-height: 2px;
+    --time-knob-head-size: 8px;
 }
 
 [color-scheme="dark"] {
@@ -258,7 +261,7 @@ body{
                 // background: color-mix(in srgb, var(--large-calendar-day-today, var(--surface)) 18%, var(--blue-600));
                 .--calendar-column{
                     &:not(.--day-header){
-                        background: var(--large-calendar-day-today, var(--muted)) !important;
+                        background: var(--large-calendar-day-today, var(--muted));
                     }
                 }
             }
@@ -268,6 +271,38 @@ body{
                     background: color-mix(in srgb, var(--large-calendar-appointment-border) 18%, var(--surface));
                 }
             }
+
+            &.--disabled {
+
+                --calendar-column-hover: var(--calendar-column);
+                .--day-name, .--day-number{
+                    opacity: var( --disable-text-opacity, 0.5 );
+                }
+
+                // .--calendar-column{
+                //     &:hover{
+                //         background: inherit !important;
+                //     }
+                // }
+
+            }
+        }
+
+        .--current-time-knob {
+            height: var(--time-knob-height);
+            background: var(--time-knob-bg, var(--red-500));
+            border-radius: var(--time-knob-radius, 20px);
+            user-select: none;
+            z-index: 11;
+            width: 100%;
+            left: 0px;
+            .--knob-head{
+                width: var(--time-knob-head-size);
+                height: var(--time-knob-head-size);
+                background: var(--time-knob-bg, var(--red-500));
+                border-radius: 50%;
+                left: -(var(--time-knob-head-height));
+            }
         }
 
         .--calendar-column {
@@ -275,7 +310,7 @@ body{
             min-width: 0;
             box-sizing: border-box;
             padding: var(--padding-md);
-            background: var(--surface);
+            background: var(--calendar-column, var(--surface));
             border-bottom: 1px var(--calendar-column-border-y, var(--border-primary)) solid;
             border-right: 1px var(--calendar-column-border-x, var(--border-primary)) solid;
             &.--day-header{
@@ -344,7 +379,7 @@ body{
                 background: var(--large-calendar-appointment-bg-custom, var(--large-calendar-appointment-bg));
                 border-left: var(--large-calendar-appointment-border, 3px solid var(--large-calendar-appointment-border));
                 color: var(--large-calendar-appointment-color-custom, var(--large-calendar-appointment-color));
-                border-radius: var(--large-calendar-appointment-radius, 2px);
+                border-radius: var(--large-calendar-appointment-radius, 10px);
                 overflow: hidden;
                 z-index: 1;
                 user-select: none;

@@ -631,3 +631,7 @@ body {
     background-image: linear-gradient(var(--grid-line-y) .1em, transparent .1em), linear-gradient(90deg, var(--grid-line-x) .1em, transparent .1em);
     background-size: var(--grid-size) var(--grid-size);
 }
+
+
+.--orbit { animation: orbit var(--orbit-duration, 10s) linear infinite; }
+.--orbit-reverse{ animation: counter-orbit var(--orbit-duration, 10s) linear infinite; }

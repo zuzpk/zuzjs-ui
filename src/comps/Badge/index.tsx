@@ -40,7 +40,8 @@ export type BadgeProps = BoxProps & {
     /** Whether the badge content should be reversed. */
     reverse?: boolean,
     tooltip?: string,
-    tooltipProps?: Omit<ToolTipProps, `title`>
+    tooltipProps?: Omit<ToolTipProps, `title`>,
+    expanded?: boolean,
 }
 
 const Badge : React.FC<BadgeProps> = ({
@@ -59,6 +60,7 @@ const Badge : React.FC<BadgeProps> = ({
     reverse = false,
     tooltip,
     tooltipProps,
+    expanded,
     ...pops
 }) => {
 
@@ -76,7 +78,7 @@ const Badge : React.FC<BadgeProps> = ({
             ...(labelColor ? { "--badge-current-color": labelColor } : {}),
             ...style
         }}
-        as={`--badge ${reverse ? `--reverse` : ``} ${tooltip ? `--tooltip-anchor` : ``} ${count ? `--as-counter` : ``} --${kind} --${variant} --${type} rel ${className}`.trim()}>
+        as={`--badge ${reverse ? `--reverse` : ``} ${tooltip ? `--tooltip-anchor` : ``} ${count ? `--as-counter` : ``} --${kind} --${variant} --${type} ${expanded === true ? `--expanded` : ``} rel ${className}`.trim()}>
         <Box
             fx={{
                 transition: TRANSITIONS.FadeIn,

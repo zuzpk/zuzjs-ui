@@ -30,7 +30,7 @@ declare const POSITION: {
     readonly Left: "left";
     readonly Right: "right";
 };
-declare const Position: {
+declare const Position$1: {
     readonly Auto: "auto";
     readonly Top: "top";
     readonly Bottom: "bottom";
@@ -478,7 +478,7 @@ type ActionBarProps = BoxProps & {
     /** Array of action items to display in the ActionBar */
     items: ActionBarItem[];
     /** Position of ActionBar */
-    position?: ValueOf<typeof Position>;
+    position?: ValueOf<typeof Position$1>;
 };
 
 /**
@@ -1042,6 +1042,7 @@ type BadgeProps = BoxProps & {
     reverse?: boolean;
     tooltip?: string;
     tooltipProps?: Omit<ToolTipProps, `title`>;
+    expanded?: boolean;
 };
 declare const Badge: react__default.FC<BadgeProps>;
 
@@ -1138,6 +1139,16 @@ type CalendarTimeRange = {
     start: CalendarTimeSlot;
     end: CalendarTimeSlot;
 };
+declare const APPOINTMENT_STATUSES: {
+    readonly Scheduled: "scheduled";
+    readonly Confirmed: "confirmed";
+    readonly InProgress: "in-progress";
+    readonly Completed: "completed";
+    readonly Cancelled: "cancelled";
+    readonly NoShow: "no-show";
+    readonly Rescheduled: "rescheduled";
+};
+type AppointmentStatus = typeof APPOINTMENT_STATUSES[keyof typeof APPOINTMENT_STATUSES];
 type CalendarAppointment = {
     id: string | number;
     date: Date;
@@ -1146,6 +1157,10 @@ type CalendarAppointment = {
     duration?: number;
     title?: string;
     data?: dynamic$1;
+    status?: AppointmentStatus;
+    type?: string;
+    backgroundColor?: string;
+    textColor?: string;
 };
 /** Information about an appointment overlap conflict */
 type CalendarAppointmentOverlap = {
@@ -1780,7 +1795,7 @@ type CookieConsentProps = {
     message?: string;
     acceptLabel?: string;
     rejectLabel?: string;
-    position?: ValueOf<typeof Position>;
+    position?: ValueOf<typeof Position$1>;
     variant?: ValueOf<typeof Variant>;
     onAccept?: () => void;
     onReject?: () => void;
@@ -2424,7 +2439,7 @@ declare const SVGIcons: {
 
 type FabProps = Omit<ButtonProps, `icon`> & {
     icon?: string | keyof typeof SVGIcons;
-    position?: ValueOf<typeof Position>;
+    position?: ValueOf<typeof Position$1>;
 };
 
 /**
@@ -3245,6 +3260,131 @@ type NetworkManagerprops = BoxProps & {
  */
 declare const NetworkManager: react.ForwardRefExoticComponent<Omit<NetworkManagerprops, "ref"> & react.RefAttributes<HTMLDivElement>>;
 
+type ToothId = 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48;
+/** A tooth can be referenced by id (18), label ("18") or name ("Upper right third molar"). */
+type ToothRef = ToothId | `${ToothId}` | (string & {});
+type Arch = "upper" | "lower";
+type ToothType = "incisor" | "canine" | "premolar" | "molar";
+type Quadrant = 1 | 2 | 3 | 4;
+type Position = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+interface Tooth {
+    id: ToothId;
+    /** Text shown on the chart (FDI number). */
+    label: string;
+    /** e.g. "Upper right third molar" */
+    name: string;
+    quadrant: Quadrant;
+    /** 1 = central incisor … 8 = third molar */
+    position: Position;
+    type: ToothType;
+    arch: Arch;
+}
+/** Everything needed to draw a single tooth, returned by `getToothShape`. */
+interface ToothShape extends Tooth {
+    /** Outline path in the tooth's local, unscaled coordinates (origin = crown centre). */
+    d: string;
+    /** Occlusal fissure paths, same coordinates as `d`. */
+    fissures: string[];
+    width: number;
+    depth: number;
+    /** Scale applied to the local coordinates on the chart. */
+    scale: number;
+    /** `1 / scale` – multiply stroke widths by this when drawing inside `transform`. */
+    strokeScale: number;
+    /** Placement on the chart (viewBox 0 0 420 600). */
+    x: number;
+    y: number;
+    rotation: number;
+    sx: 1 | -1;
+    sy: 1 | -1;
+    /** Full SVG transform that places the local shape on the chart. */
+    transform: string;
+    /** Mirror transform for drawing the tooth on its own (use with `viewBox`). */
+    localTransform: string;
+    /** Symmetric viewBox that frames the crown on its own (unrotated). */
+    viewBox: string;
+    /** Like `localTransform`, but keeps the tooth's angle from the chart. */
+    rotatedTransform: string;
+    /** Square viewBox big enough for the tooth at its chart angle. */
+    rotatedViewBox: string;
+    labelX: number;
+    labelY: number;
+}
+interface OdontogramTheme {
+    stroke: string;
+    fill: string;
+    hoverFill: string;
+    selectedFill: string;
+    selectedStroke: string;
+    flagStroke: string;
+    focusRing: string;
+    label: string;
+    labelSelected: string;
+    guide: string;
+    disabledOpacity: number;
+}
+interface OdontogramProps {
+    /** Controlled selection (ids, labels or names). */
+    value?: ToothRef[];
+    /** Initial selection when uncontrolled. */
+    defaultValue?: ToothRef[];
+    /** Fired with the sorted selected ids and the full tooth objects. */
+    onChange?: (ids: ToothId[], teeth: Tooth[]) => void;
+    /** Fired on every click with the tooth and whether it is now selected. */
+    onToothClick?: (tooth: Tooth, selected: boolean) => void;
+    /** Allow selecting more than one tooth (default true). */
+    multiple?: boolean;
+    /** Toggle selected on/off (default true). */
+    toggle?: boolean;
+    /** Teeth drawn with a dashed halo. */
+    flagged?: ToothRef[];
+    /** Teeth that cannot be toggled (e.g. missing teeth). */
+    disabledTeeth?: ToothRef[];
+    readOnly?: boolean;
+    disabled?: boolean;
+    showLabels?: boolean;
+    theme?: Partial<OdontogramTheme>;
+    className?: string;
+    style?: react__default.CSSProperties;
+}
+interface ToothIconProps {
+    /** id, label or name of the tooth to draw */
+    tooth: ToothRef;
+    size?: number | string;
+    selected?: boolean;
+    flagged?: boolean;
+    /** Keep the tooth's rotation from the chart instead of drawing it upright (default false). */
+    keepRotation?: boolean;
+    theme?: Partial<OdontogramTheme>;
+    className?: string;
+    style?: react__default.CSSProperties;
+}
+
+declare function Odontogram({ value, defaultValue, onChange, onToothClick, multiple, flagged, disabledTeeth, readOnly, disabled, showLabels, toggle, theme: themeOverride, className, style, }: OdontogramProps): react__default.JSX.Element;
+
+/** All 32 permanent teeth, in quadrant order (11…18, 21…28, 31…38, 41…48). */
+declare const TEETH: readonly Tooth[];
+/**
+ * Resolve an id (18), label ("18") or name ("Upper right third molar") to a
+ * tooth id. Returns null when nothing matches.
+ */
+declare function resolveToothId(input: unknown): ToothId | null;
+declare function getTooth(input: unknown): Tooth | null;
+/**
+ * Everything needed to draw a single tooth: outline path, fissures, size,
+ * placement transform on the chart and a standalone viewBox.
+ * Accepts an id, label or name; returns null if it doesn't match a tooth.
+ *
+ *   const s = getToothShape(46);
+ *   <svg viewBox={s.viewBox}><g transform={s.localTransform}><path d={s.d} /></g></svg>
+ */
+declare function getToothShape(input: unknown): ToothShape | null;
+/** Shapes for all 32 teeth. */
+declare const TOOTH_SHAPES: readonly ToothShape[];
+
+/** A single tooth drawn on its own, e.g. for legends, lists or tooltips. */
+declare function ToothIcon({ tooth, size, selected, flagged, keepRotation, theme, className, style }: ToothIconProps): react__default.JSX.Element | null;
+
 type OverlayProps = BoxProps & {
     when?: boolean;
 };
@@ -4064,6 +4204,7 @@ type Row<T> = {
     data?: T;
     rowClassName?: string;
     selectable?: boolean;
+    selected?: boolean;
     sortBy?: string | null;
     onSelect?: RowSelectCallback<T>;
     onSort?: TableSortCallback;
@@ -4159,6 +4300,7 @@ type TableProps<T> = BoxProps & {
     loadingMessage?: string;
     spinner?: ValueOf<typeof SPINNER>;
     emptyMessage?: ReactNode | FC;
+    selectedRows?: (string | number)[];
     onRowSelectToggle?: RowSelectCallback<T>;
     onRowClick?: (e: React.MouseEvent<HTMLDivElement, MouseEvent>, row: T) => void;
     onRowContextMenu?: (e: React.MouseEvent<HTMLDivElement, MouseEvent>, row: T) => void;
@@ -5151,4 +5293,4 @@ type UseCalendarReturn = {
  */
 declare const useCalendar: (props?: UseCalendarProps) => UseCalendarReturn;
 
-export { ALERT, AVATAR, Accordion, type AccordionHandler, type AccordionProps, ActionBar, type ActionBarHandler, type ActionBarItem, type ActionBarProps, type AgentActivityBlock, type AgentActivityOptions, type AgentApprovalOptions, AgentChat, type AgentChatBrand, type AgentChatProps, type AgentComposerControls, type AgentComposerModel, type AgentToolInvocation, Alert, type AlertHandler, type AlertProps, type AnimationTransition, type Appearance, AutoComplete, type AutoCompleteDynamicOptions, type AutoCompleteProps, Avatar, type AvatarHandler, type AvatarProps, Badge, type BadgeProps, Box, type BoxProps, type BubbleAttachment, BubbleAttachmentType, BubbleMediaType, type BubbleProps, BubbleStatus, type BubbleStylePreset, Button, type ButtonHandler, type ButtonProps, ButtonState, CHART, CHECKBOX, COLORTHEME, Calendar, type CalendarAppointment, type CalendarAppointmentOverlap, type CalendarAppointmentRenderProps, type CalendarChangeSource, type CalendarDisabledDateInput, type CalendarDisabledTimeRange, type CalendarDragMode, type CalendarNavUnit, type CalendarProps, type CalendarQuickOptionInput, type CalendarQuickOptionLabel, type CalendarRangeValue, type CalendarTimeRange, type CalendarTimeSlot, type CalendarViewMode, type CalendarWeekStartDay, Carousel, type CarouselEffect, type CarouselProps, Chart, type ChartProps, Bubble as ChatBubble, type ChatDateLabelFormatter, type ChatDateLabels, ChatList, type ChatListProps, type ChatMessage, CheckBox, type CheckBoxProps, type CheckboxHandler, CodeBlock, type CodeBlockProps, type CodeLanguage, ColorPicker, type ColorPickerProps, ColorScheme$1 as ColorScheme, type ColorValue, type Column, type ContextItem, type ContextItemConfig, ContextMenu, type ContextMenuArrowAlign, type ContextMenuArrowSide, type ContextMenuHandler, type ContextMenuProps, type CookieConsentProps, CookiesConsent, Countries, type Country, Cover, type CoverProps, type CropHandler, CropShape, Cropper, type CropperProps, Crumb, type CrumbItem, type CrumbProps, DATATYPE, DIALOG, DIALOG_ACTION_POSITION, DRAWER_SIDE, DatePicker, DependencyTree, type DependencyTreeNode, type DependencyTreeProps, type DependencyTreeRenderContext, type DependencyTreeRenderNode, Dialog, type DialogActionHandler, type DialogConfirmClose, type DialogConfirmOptions, DialogContext, type DialogContextType, type DialogController, type DialogHandler, type DialogProps, Drawer, type DrawerConfirmClose, type DrawerConfirmOptions, DrawerContext, type DrawerContextType, type DrawerController, type DrawerHandler, type DrawerProps, FILTER, FORMVALIDATION, FORMVALIDATION_STYLE, Fab, type FabProps, Fieldset, type FieldsetProps, type FilterProps, Filters, Flex, type FlexProps, Form, type FormDataResult, type FormHandler, type FormInputs, type FormProps, type FormValidation, Grid, type GridBreakpoints, type GridProps, Group, type GroupProps, Icon, type IconProps, Image, type ImageProps, Input, type InputMaskOptions, type InputProps, type KeyCombination, type KeyboardKey, type KeyboardKeyProps, KeyBoardKeys as KeyboardKeys, KeysLabelMap, KeysMap, Label, type LabelProps, type LargeCalendarProps, type LayerHandler, LayersProvider, Lightbox, type LightboxProps, List, type ListHandler, type ListItem, type ListItemMeta, type ListItemObject, type ListProps, type ListRender, type ListRenderContext, type LoopMode, MagneticGrid, type MagneticGridProps, MediaPlayer, type MediaPlayerContextType, type MediaPlayerController, type MediaPlayerIcons, type MediaPlayerProps, type MenuItemProps, type MorphOptions, type NetworkManagerprops, NetworkManager as NetworkStatus, ORIGIN, type Option, type OptionItemProps, OriginType, Overlay, type OverlayProps, P, PACKAGE_NAME, PLACEMENTS, POSITION, PROGRESS, Pagination, type PaginationCallback, type PaginationController, type PaginationPage, type PaginationPageItem, type PaginationProps, PaginationStyle, Password, type PasswordProps, PhoneInput, type PhoneInputProps, type PhoneInputValue, PinInput, type PinInputProps, type Placement, Position, ProgressBar, type ProgressBarProps, type ProgressHandler, type Props, type QuickOption, RADIO, Radio, type RadioHandler, type RadioProps, type Row, type RowSelectCallback, SHEET, SHEET_ACTION_POSITION, SKELETON, SLIDER, SORT, SPINNER, type ScrollEntryConfig, type ScrollSceneConfig, type ScrollScenesConfig, type ScrollScenesModel, type ScrollTrackConfig, type ScrollTrackKeyframe, ScrollView, type ScrollViewDirection, type ScrollViewProps, Search, type SearchHandler, type SearchProps, type Segment, type SegmentController, type SegmentItemProps, type SegmentProps, Select, type SelectEditableChange, type SelectEditableProps, type SelectHandler, type SelectInternalProps, type SelectMultipleChange, type SelectMultipleProps, type SelectPrimitive, type SelectProps, type SelectSingleChange, type SelectSingleProps, type SelectSingleValue, Segmented as SelectTabs, type SelectTokenizerProps, type SelectValue, Sheet, type SheetHandler, type SheetProps, type Skeleton, Slider, type SliderController, type SliderProps, type ToastAction as SnackAction, type SnackController, ToastPosition as SnackPosition, ToastStyle as SnackStyle, ToastType as SnackType, Span, type SpanProps, Spinner, type SpinnerProps, Stack, type StackProps, Status, type Step, Steps, type StepsProps, Switch, type CheckboxHandler as SwitchHandler, TRANSITIONS, TRANSITION_CURVES, type Tab, type TabBodyProps, type TabProps, TabView, type TabViewHandler, type TabViewProps, ForwardedTable as Table, type TableController, type TableOfContentItem, TableOfContents, type TableOfContentsProps, type TableProps, type TableSortCallback, Terminal, type TerminalCommandFn, type TerminalCommands, type TerminalHandler, type TerminalLine, type TerminalProps, Text, type TextAreaProps, TextWheel, type TextWheelHandler, type TextWheelProps, TextArea as Textarea, ThemeProvider, TimePicker, type TimePickerInputValue, type TimePickerProps, type TimePickerValue, TimelineProvider, type TimelineProviderProps, type ToastAction, ToastDefaultTitle, ToastPosition, type ToastProps, Toast as ToastProvider, ToastStyle, ToastType, Token, type TokenProps, ToolTip, type ToolTipController, type ToolTipProps, type ToolTipTransition, type TreeItemHandler, type TreeItemProps, type TreeNode, type TreeNodeIcons, TreeView, type TreeViewHandler, type TreeViewProps, type UseCalendarProps, type UseCalendarReturn, type UseScrollScenesReturn, type ValidationResult, type ValidationSchema, type Value, type ValueOf, Variant, type VirtualScrollOptions, type WithFormValidation, type ZuzCommonValues, type ZuzProps, type ZuzStyleString, type ZuzTimelineProp, VERSION as __ZUZJS_UI_VERSION, type animationProps, animationTransition, buildClassString, buildScrollScenesModel, buildWithStyles, cleanProps, css, type cssShortKey, type cssShortKeys, type dynamic, getAnimationCurve, getAnimationTransition, getZuzMap, isKeyCombination, type parallaxEffectProps, setZuzMap, splitAtoms, useBase, useCalendar, useColorPicker, useContextMenu, useDialog, useDialogDirty, useDrawer, useDrawerDirty, useForm, useFx, useContextMenu as useMenu, useMorph, usePosition, useReducedMotion, useScrollScenes, useScrollView, useSnack, useTheme, useTimelineContext, useToast };
+export { ALERT, APPOINTMENT_STATUSES, AVATAR, Accordion, type AccordionHandler, type AccordionProps, ActionBar, type ActionBarHandler, type ActionBarItem, type ActionBarProps, type AgentActivityBlock, type AgentActivityOptions, type AgentApprovalOptions, AgentChat, type AgentChatBrand, type AgentChatProps, type AgentComposerControls, type AgentComposerModel, type AgentToolInvocation, Alert, type AlertHandler, type AlertProps, type AnimationTransition, type Appearance, type AppointmentStatus, AutoComplete, type AutoCompleteDynamicOptions, type AutoCompleteProps, Avatar, type AvatarHandler, type AvatarProps, Badge, type BadgeProps, Box, type BoxProps, type BubbleAttachment, BubbleAttachmentType, BubbleMediaType, type BubbleProps, BubbleStatus, type BubbleStylePreset, Button, type ButtonHandler, type ButtonProps, ButtonState, CHART, CHECKBOX, COLORTHEME, Calendar, type CalendarAppointment, type CalendarAppointmentOverlap, type CalendarAppointmentRenderProps, type CalendarChangeSource, type CalendarDisabledDateInput, type CalendarDisabledTimeRange, type CalendarDragMode, type CalendarNavUnit, type CalendarProps, type CalendarQuickOptionInput, type CalendarQuickOptionLabel, type CalendarRangeValue, type CalendarTimeRange, type CalendarTimeSlot, type CalendarViewMode, type CalendarWeekStartDay, Carousel, type CarouselEffect, type CarouselProps, Chart, type ChartProps, Bubble as ChatBubble, type ChatDateLabelFormatter, type ChatDateLabels, ChatList, type ChatListProps, type ChatMessage, CheckBox, type CheckBoxProps, type CheckboxHandler, CodeBlock, type CodeBlockProps, type CodeLanguage, ColorPicker, type ColorPickerProps, ColorScheme$1 as ColorScheme, type ColorValue, type Column, type ContextItem, type ContextItemConfig, ContextMenu, type ContextMenuArrowAlign, type ContextMenuArrowSide, type ContextMenuHandler, type ContextMenuProps, type CookieConsentProps, CookiesConsent, Countries, type Country, Cover, type CoverProps, type CropHandler, CropShape, Cropper, type CropperProps, Crumb, type CrumbItem, type CrumbProps, DATATYPE, DIALOG, DIALOG_ACTION_POSITION, DRAWER_SIDE, DatePicker, DependencyTree, type DependencyTreeNode, type DependencyTreeProps, type DependencyTreeRenderContext, type DependencyTreeRenderNode, Dialog, type DialogActionHandler, type DialogConfirmClose, type DialogConfirmOptions, DialogContext, type DialogContextType, type DialogController, type DialogHandler, type DialogProps, Drawer, type DrawerConfirmClose, type DrawerConfirmOptions, DrawerContext, type DrawerContextType, type DrawerController, type DrawerHandler, type DrawerProps, FILTER, FORMVALIDATION, FORMVALIDATION_STYLE, Fab, type FabProps, Fieldset, type FieldsetProps, type FilterProps, Filters, Flex, type FlexProps, Form, type FormDataResult, type FormHandler, type FormInputs, type FormProps, type FormValidation, Grid, type GridBreakpoints, type GridProps, Group, type GroupProps, Icon, type IconProps, Image, type ImageProps, Input, type InputMaskOptions, type InputProps, type KeyCombination, type KeyboardKey, type KeyboardKeyProps, KeyBoardKeys as KeyboardKeys, KeysLabelMap, KeysMap, Label, type LabelProps, type LargeCalendarProps, type LayerHandler, LayersProvider, Lightbox, type LightboxProps, List, type ListHandler, type ListItem, type ListItemMeta, type ListItemObject, type ListProps, type ListRender, type ListRenderContext, type LoopMode, MagneticGrid, type MagneticGridProps, MediaPlayer, type MediaPlayerContextType, type MediaPlayerController, type MediaPlayerIcons, type MediaPlayerProps, type MenuItemProps, type MorphOptions, type NetworkManagerprops, NetworkManager as NetworkStatus, ORIGIN, Odontogram, type OdontogramProps, type OdontogramTheme, type Option, type OptionItemProps, OriginType, Overlay, type OverlayProps, P, PACKAGE_NAME, PLACEMENTS, POSITION, PROGRESS, Pagination, type PaginationCallback, type PaginationController, type PaginationPage, type PaginationPageItem, type PaginationProps, PaginationStyle, Password, type PasswordProps, PhoneInput, type PhoneInputProps, type PhoneInputValue, PinInput, type PinInputProps, type Placement, Position$1 as Position, ProgressBar, type ProgressBarProps, type ProgressHandler, type Props, type QuickOption, RADIO, Radio, type RadioHandler, type RadioProps, type Row, type RowSelectCallback, SHEET, SHEET_ACTION_POSITION, SKELETON, SLIDER, SORT, SPINNER, type ScrollEntryConfig, type ScrollSceneConfig, type ScrollScenesConfig, type ScrollScenesModel, type ScrollTrackConfig, type ScrollTrackKeyframe, ScrollView, type ScrollViewDirection, type ScrollViewProps, Search, type SearchHandler, type SearchProps, type Segment, type SegmentController, type SegmentItemProps, type SegmentProps, Select, type SelectEditableChange, type SelectEditableProps, type SelectHandler, type SelectInternalProps, type SelectMultipleChange, type SelectMultipleProps, type SelectPrimitive, type SelectProps, type SelectSingleChange, type SelectSingleProps, type SelectSingleValue, Segmented as SelectTabs, type SelectTokenizerProps, type SelectValue, Sheet, type SheetHandler, type SheetProps, type Skeleton, Slider, type SliderController, type SliderProps, type ToastAction as SnackAction, type SnackController, ToastPosition as SnackPosition, ToastStyle as SnackStyle, ToastType as SnackType, Span, type SpanProps, Spinner, type SpinnerProps, Stack, type StackProps, Status, type Step, Steps, type StepsProps, Switch, type CheckboxHandler as SwitchHandler, TEETH, TOOTH_SHAPES, TRANSITIONS, TRANSITION_CURVES, type Tab, type TabBodyProps, type TabProps, TabView, type TabViewHandler, type TabViewProps, ForwardedTable as Table, type TableController, type TableOfContentItem, TableOfContents, type TableOfContentsProps, type TableProps, type TableSortCallback, Terminal, type TerminalCommandFn, type TerminalCommands, type TerminalHandler, type TerminalLine, type TerminalProps, Text, type TextAreaProps, TextWheel, type TextWheelHandler, type TextWheelProps, TextArea as Textarea, ThemeProvider, TimePicker, type TimePickerInputValue, type TimePickerProps, type TimePickerValue, TimelineProvider, type TimelineProviderProps, type ToastAction, ToastDefaultTitle, ToastPosition, type ToastProps, Toast as ToastProvider, ToastStyle, ToastType, Token, type TokenProps, ToolTip, type ToolTipController, type ToolTipProps, type ToolTipTransition, type Tooth, ToothIcon, type ToothId, type TreeItemHandler, type TreeItemProps, type TreeNode, type TreeNodeIcons, TreeView, type TreeViewHandler, type TreeViewProps, type UseCalendarProps, type UseCalendarReturn, type UseScrollScenesReturn, type ValidationResult, type ValidationSchema, type Value, type ValueOf, Variant, type VirtualScrollOptions, type WithFormValidation, type ZuzCommonValues, type ZuzProps, type ZuzStyleString, type ZuzTimelineProp, VERSION as __ZUZJS_UI_VERSION, type animationProps, animationTransition, buildClassString, buildScrollScenesModel, buildWithStyles, cleanProps, css, type cssShortKey, type cssShortKeys, type dynamic, getAnimationCurve, getAnimationTransition, getTooth, getToothShape, getZuzMap, isKeyCombination, type parallaxEffectProps, resolveToothId, setZuzMap, splitAtoms, useBase, useCalendar, useColorPicker, useContextMenu, useDialog, useDialogDirty, useDrawer, useDrawerDirty, useForm, useFx, useContextMenu as useMenu, useMorph, usePosition, useReducedMotion, useScrollScenes, useScrollView, useSnack, useTheme, useTimelineContext, useToast };

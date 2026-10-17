@@ -35,6 +35,18 @@ export type CalendarTimeRange = {
     end: CalendarTimeSlot;
 };
 
+export const APPOINTMENT_STATUSES = {
+  Scheduled: "scheduled",
+  Confirmed: "confirmed",
+  InProgress: "in-progress",
+  Completed: "completed",
+  Cancelled: "cancelled",
+  NoShow: "no-show",
+  Rescheduled: "rescheduled",
+} as const;
+
+export type AppointmentStatus = typeof APPOINTMENT_STATUSES[keyof typeof APPOINTMENT_STATUSES];
+
 export type CalendarAppointment = {
     id: string | number;
     date: Date;
@@ -43,7 +55,13 @@ export type CalendarAppointment = {
     duration?: number;
     title?: string;
     data?: dynamic;
+    status?: AppointmentStatus;
+    type?: string;
+    backgroundColor?: string;
+    textColor?: string;
 };
+
+
 
 /** Information about an appointment overlap conflict */
 export type CalendarAppointmentOverlap = {

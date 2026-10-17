@@ -423,6 +423,23 @@ export * from './Network/types';
  * <Overlay show />
  * ```
  */
+export { default as Odontogram } from './Odontogram';
+export { TEETH, TOOTH_SHAPES, getTooth, getToothShape, resolveToothId } from './Odontogram/teeth';
+export { ToothIcon } from './Odontogram/ToothGlyph';
+export type {
+    ToothId,
+    Tooth,
+    OdontogramProps,
+    OdontogramTheme
+} from './Odontogram/types';
+
+/**
+ * Fullscreen/page overlay.
+ * @example
+ * ```tsx
+ * <Overlay show />
+ * ```
+ */
 export { default as Overlay, type OverlayProps } from './Overlay';
 
 /**

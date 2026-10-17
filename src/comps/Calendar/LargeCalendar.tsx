@@ -193,6 +193,14 @@ const minutesToHHmm = (minutes: number): string => {
     return formatTimeLabel(Math.floor(clamped / 60), clamped % 60);
 };
 
+/** Check if a time slot contains the current time */
+const isCurrentTimeInSlot = (slotMinutes: number, scale: TimeScale): boolean => {
+    const now = new Date();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    const slotDuration = scale.interval || 60;
+    return currentMinutes >= slotMinutes && currentMinutes < slotMinutes + slotDuration;
+};
+
 const minutesToDate = (day: Date, minutes: number): Date => {
     const d = startOfDay(day);
     d.setMinutes(minutes);
@@ -530,6 +538,7 @@ const AppointmentContainer: React.FC<{
 
     const isResizing = resizingStart || resizingEnd;
 
+    // console.log(`--appoit`, appointment)
     // Build the style with position absolute and calculated dimensions
     const style: React.CSSProperties = {
         position: "absolute",
@@ -537,6 +546,8 @@ const AppointmentContainer: React.FC<{
         height: `calc(${Math.max(0, 100 - layout.top - layout.bottom)}% - var(--appointment-margin, 1px))`,
         left: `var(--appointment-margin, 1px)`,
         right: `var(--appointment-margin, 1px)`,
+        ...(appointment.backgroundColor ? { [`--large-calendar-appointment-bg-custom` as any]: appointment.backgroundColor } : {}),
+        ...(appointment.textColor ? { [`--large-calendar-appointment-color-custom` as any]: appointment.textColor } : {}),
     };
 
     // Merge refs: containerRef for height calculation, dragRef for dragging
@@ -657,6 +668,10 @@ type DayColumnProps = {
     renderAppointmentGhost?: LargeCalendarProps['renderAppointmentGhost'];
 };
 
+const TimeKnob : React.FC = () => <Flex as="--current-time-knob abs">
+    <Flex as="--knob-head abs --center-y --round" />
+</Flex>
+
 const DayColumn: React.FC<DayColumnProps> = ({
     day,
     disabled,
@@ -733,11 +748,15 @@ const DayColumn: React.FC<DayColumnProps> = ({
         : null;
 
     return (
-        <Flex cols as={`--day-column w-full minW:0 ${isToday(day) ? `--day-today` : ``} ${isOver ? '--drop-over' : ''} ${disabled ? '--has-stripes' : ''}`}>
+        <Flex cols 
+            as={`--day-column w-full minW:0 ${isToday(day) ? `--day-today` : ``} ${isOver ? '--drop-over' : ''} ${disabled ? `--disabled` : ``} rel`}
+            stripes={disabled ? `overlay` : undefined}>
             <Flex
                 gap={4}
                 onClick={() => !disabled && onDayClick(day)}
-                as={`--day-header --calendar-column flex aic jcc w-full ${isToday(day) ? '--today' : ''} ${disabled ? '--disabled --has-stripes' : ''}`}>
+                // ${disabled ? '--disabled --has-stripes' : ''}
+                as={`--day-header --calendar-column flex aic jcc w-full ${isToday(day) ? '--today' : ''}`}
+                >
                 <Text as="--day-name">{format(day, 'EEE')}</Text>
                 <Text as={`--day-number ${selected ? '--selected' : ''}`}>{format(day, 'd')}</Text>
             </Flex>
@@ -749,23 +768,31 @@ const DayColumn: React.FC<DayColumnProps> = ({
                 {mainTimeSlots.map((slot, idx) => {
                     const mainMinutes = slot.hour * 60 + slot.minute;
                     const isSlotDisabled = disabled || isTimeSlotDisabled(mainMinutes, disabledTimeRanges);
+                    const isCurrentTimeSlot = isToday(day) && isCurrentTimeInSlot(mainMinutes, scale);
                     return (
                         <React.Fragment key={`day-col-${idx}`}>
                             <Flex
-                                as={`--calendar-column --time-column w-full ${isSlotDisabled ? '--disabled --has-stripes' : ''}`}
+                                as={`--calendar-column --time-column w-full`}
+                                // ${isSlotDisabled ? '--disabled --has-stripes' : ''}
                                 onMouseDown={() => !isSlotDisabled && onSlotMouseDown(day, mainMinutes)}
                                 onMouseUp={() => !isSlotDisabled && onSlotMouseUp(day, mainMinutes)}
-                            />
+                            >
+                                {isCurrentTimeSlot && <TimeKnob />}
+                            </Flex>
                             {subSlotOffsets.map((offset) => {
                                 const minutes = mainMinutes + offset;
                                 const isSubSlotDisabled = disabled || isTimeSlotDisabled(minutes, disabledTimeRanges);
+                                const isCurrentSubSlot = isToday(day) && isCurrentTimeInSlot(minutes, scale);
                                 return (
                                     <Flex
                                         key={`day-col-${idx}-${offset}`}
-                                        as={`--calendar-column --time-column --sub-slot w-full ${isSubSlotDisabled ? '--disabled --has-stripes' : ''}`}
+                                        as={`--calendar-column --time-column --sub-slot w-full`}
+                                        // ${isSubSlotDisabled ? '--disabled --has-stripes' : ''}
                                         onMouseDown={() => !isSubSlotDisabled && onSlotMouseDown(day, minutes)}
                                         onMouseUp={() => !isSubSlotDisabled && onSlotMouseUp(day, minutes)}
-                                    />
+                                    >
+                                        {isCurrentSubSlot && <TimeKnob />}
+                                    </Flex>
                                 );
                             })}
                         </React.Fragment>
@@ -931,7 +958,7 @@ const LargeCalendar = (props: LargeCalendarProps) => {
     }, [hasSubIntervals, timeInterval, effectiveSubInterval]);
 
     const appointmentsKey = appointments
-        .map((item) => `${item.id}:${item.date.getTime()}:${item.timeStart}:${item.timeEnd}:${item.title ?? ""}`)
+        .map((item) => `${item.id}:${item.date.getTime()}:${item.timeStart}:${item.timeEnd}:${item.title ?? ""}:${item.duration ?? ""}:${item.status ?? ""}:${JSON.stringify(item.data)}`)
         .join("|");
     const [localAppointments, setLocalAppointments] = useState(appointments);
 
