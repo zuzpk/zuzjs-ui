@@ -85,12 +85,17 @@ class Builder {
         
     }
 
-    private extractStyles(node: any, prefix = "") {
+    private extractStyles(node: any, prefix = "", depth = 0) {
+        
+        // Prevent stack overflow by limiting recursion depth
+        if (depth > 100) {
+            return;
+        }
 
         // 1. If it's a JsxExpression, we need to dig into the expression inside the { }
         if (node.asKind(SyntaxKind.JsxExpression)) {
             const expr = node.getExpression();
-            if (expr) this.extractStyles(expr, prefix);
+            if (expr) this.extractStyles(expr, prefix, depth + 1);
             return;
         }
 
@@ -109,27 +114,27 @@ class Builder {
             const head = node.getHead().getLiteralText(); // e.g., "w:"
             node.getTemplateSpans()
                 .forEach((span: any) => {
-                this.extractStyles(span.getExpression(), prefix + head);
+                this.extractStyles(span.getExpression(), prefix + head, depth + 1);
             });
         }
 
         // 4. Ternary: t ? 50 : 60
         else if (node.asKind(SyntaxKind.ConditionalExpression)) {
-            this.extractStyles(node.getWhenTrue(), prefix);
-            this.extractStyles(node.getWhenFalse(), prefix);
+            this.extractStyles(node.getWhenTrue(), prefix, depth + 1);
+            this.extractStyles(node.getWhenFalse(), prefix, depth + 1);
         }
 
         // 5. Arrays: [`w:100`, `h:100`]
         else if (node.asKind(SyntaxKind.ArrayLiteralExpression)) {
-            node.getElements().forEach((el: any) => this.extractStyles(el, prefix));
+            node.getElements().forEach((el: any) => this.extractStyles(el, prefix, depth + 1));
         }
 
         // 6. Binary Expressions: 18 * i
         else if (node.asKind(SyntaxKind.BinaryExpression)) {
             // We look at both sides. 
             // Usually, one side is our static value (18) and the other is the variable (i)
-            this.extractStyles(node.getLeft(), prefix);
-            this.extractStyles(node.getRight(), prefix);
+            this.extractStyles(node.getLeft(), prefix, depth + 1);
+            this.extractStyles(node.getRight(), prefix, depth + 1);
         }
 
     };

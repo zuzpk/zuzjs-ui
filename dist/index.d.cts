@@ -419,7 +419,7 @@ type Country = {
 
 declare const Countries: Country[];
 
-declare const VERSION = "1.1.43";
+declare const VERSION = "1.1.44";
 
 type AccordionProps = BoxProps & {
     message?: string | ReactNode;
