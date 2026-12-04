@@ -58,6 +58,11 @@ export type ListProps = Omit<Props<`ul` | `ol`>, "onSelect"> & {
     /** Layout direction: "cols" (default) or "rows" */
     direction?: "cols" | "rows",
     /** Separator element between items */
+    separator?: ReactNode,
+    /**
+     * Separator element between items
+     * @deprecated Use `separator` instead. Kept for backward compatibility.
+     */
     seperator?: ReactNode,
     /** Render as <ol> instead of <ul> */
     ol?: boolean,

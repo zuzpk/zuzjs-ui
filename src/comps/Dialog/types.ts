@@ -70,6 +70,7 @@ export type DialogProps = ZuzProps & {
     hideOnClickOutside?: boolean,
     onConfirm?: (data?: dynamic, validateResult?: ValidationResult) => void,
     onCancel?: () => void,
+    onClose?: (id: number) => void,
     onShow?: () => void,
     onHide?: () => void,
     /** When truthy, close attempts (overlay/ESC/close button) ask before discarding dirty form changes. */

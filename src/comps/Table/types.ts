@@ -57,6 +57,7 @@ export type Row<T> = {
     selectable?: boolean,
     selected?: boolean,
     sortBy?: string | null,
+    sortDir?: number,
     onSelect?: RowSelectCallback<T>,
     onSort?: TableSortCallback,
     onRowClick?: (e: React.MouseEvent<HTMLDivElement, MouseEvent>, row: T) => void,

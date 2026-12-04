@@ -1,5 +1,5 @@
-"use client"
-import { forwardRef, useState } from "react";
+"use client";
+import { forwardRef, useId, useImperativeHandle, useState } from "react";
 import Box from "../Box";
 import Button from "../Button";
 import Text from "../Text";
@@ -27,22 +27,37 @@ import { AccordionHandler, AccordionProps } from "./types";
  */
 const Accordion = forwardRef<AccordionHandler, AccordionProps>((props, ref) => {
     
-    const { title, message, ...rest } = props;
-    const [ visible, setVisible ] = useState(false)
+    const { title, message, className, ...rest } = props;
+    const [ visible, setVisible ] = useState(false);
+    const panelId = useId();
 
-    return <Box className={`--accordion flex cols`} { ...rest }>
+    useImperativeHandle(ref, () => ({
+        open: () => setVisible(true),
+        close: () => setVisible(false),
+    }), []);
+
+    return <Box className={`--accordion flex cols ${className ?? ""}`.trim()} { ...rest }>
         <Button
-            onClick={(e) => setVisible(!visible)}
+            type="button"
+            aria-expanded={visible}
+            aria-controls={panelId}
+            onClick={() => setVisible(prev => !prev)}
             className={`--toggle flex aic ${visible ? `--open` : ``}`.trim()}>
             <Text className={`--label flex`}>{title}</Text>
             <Box className={`--arrow flex`}>{visible ? SVGIcons.arrowUp : SVGIcons.arrowDown}</Box>
         </Button>
-        <Box style={{
-            display: 'grid',
-            gridTemplateRows: visible ? '1fr' : '0fr',
-            transition: 'grid-template-rows 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
-        }}>
-            <Box style={{ overflow: 'hidden' }} className={`--detail`}>{message}</Box>
+        <Box
+            id={panelId}
+            role="region"
+            aria-hidden={!visible}
+            style={{
+                display: 'grid',
+                gridTemplateRows: visible ? '1fr' : '0fr',
+                transition: 'grid-template-rows 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}>
+            <Box style={{ overflow: 'hidden', minHeight: 0 }}>
+                <Box className={`--detail`}>{message}</Box>
+            </Box>
         </Box>
     </Box>
 

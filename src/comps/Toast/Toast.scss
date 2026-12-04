@@ -117,7 +117,7 @@ body{
             .--no-icon{
                 width: 15px;
                 height: 15px;
-                background: #fff;
+                background: var(--snack-text-color);
                 border-radius: 10px;
             }
         }
@@ -147,7 +147,7 @@ body{
         }
         &.--warn{
             background: var(--orange-600);
-            --snack-hover-shadow: var(--red-700);
+            --snack-hover-shadow: var(--orange-700);
         }
 
         &.--success, &.--error, &.--warn {

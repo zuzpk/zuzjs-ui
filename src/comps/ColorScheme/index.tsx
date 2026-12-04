@@ -1,6 +1,6 @@
-"use client"
+"use client";
 import { useDelayed } from "@zuzjs/hooks";
-import { forwardRef, useCallback, useMemo } from "react";
+import { forwardRef, ReactNode, useCallback, useMemo } from "react";
 import useBase from "../../hooks/useBase";
 import { useColorScheme, useTheme } from "../../hooks/useColorScheme";
 import { ValueOf } from "../../types";
@@ -9,6 +9,12 @@ import Button from "../Button";
 import Segmented from "../Segmented";
 import SVGIcons from "../svgicons";
 import { ColorSchemeProps } from "./types";
+
+const SchemeIcon = ({ label, icon }: { label: string; icon: ReactNode }) => (
+    <span role="img" aria-label={label} title={label} className="flex aic jcc">
+        {icon}
+    </span>
+);
 
 /**
  * ColorScheme component.
@@ -30,12 +36,12 @@ import { ColorSchemeProps } from "./types";
  */
 const ColorScheme = forwardRef<HTMLDivElement, ColorSchemeProps>((props, ref) => {
 
-    const { type, variant, ...pops } = props
+    const { type, variant, className: incomingClassName, ...pops } = props
     const mounted = useDelayed()
-    const { 
-        colorScheme, 
-        setColorScheme 
-    } = useColorScheme()!
+    const schemeCtx = useColorScheme()
+    const colorScheme = schemeCtx?.colorScheme ?? `system`
+    const resolvedScheme = schemeCtx?.resolvedScheme ?? `light`
+    const setColorScheme = schemeCtx?.setColorScheme ?? (() => {})
     
     const loopSchemes = useCallback(() => {
         setColorScheme(
@@ -43,40 +49,49 @@ const ColorScheme = forwardRef<HTMLDivElement, ColorSchemeProps>((props, ref) =>
             : colorScheme == `light` ? `system`
             : `dark`            
         )
-    }, [colorScheme])
+    }, [colorScheme, setColorScheme])
 
-    const { variant: themeVariant } = useTheme(true)!
+    const theme = useTheme(true)
+    const themeVariant = theme?.variant
 
-    const { className, style } = useBase(pops)
+    const { className, style, rest } = useBase({ ...pops, className: incomingClassName })
 
     const items = useMemo(() => type == `system` ? 
         [
-            { tag: `light`, index: 0, label: "", icon: SVGIcons.colorSchemeLight },
-            { tag: `system`, index: 1, label: "", icon: SVGIcons.colorSchemeSystem },
-            { tag: `dark`, index: 2, label: "", icon: SVGIcons.colorSchemeDark },
+            { tag: `light`, index: 0, label: "", icon: <SchemeIcon label="Light theme" icon={SVGIcons.colorSchemeLight} /> },
+            { tag: `system`, index: 1, label: "", icon: <SchemeIcon label="System theme" icon={SVGIcons.colorSchemeSystem} /> },
+            { tag: `dark`, index: 2, label: "", icon: <SchemeIcon label="Dark theme" icon={SVGIcons.colorSchemeDark} /> },
         ]
         : 
         [
-            { tag: `light`, index: 0, label: "", icon: SVGIcons.colorSchemeLight },
-            { tag: `dark`, index: 2, label: "", icon: SVGIcons.colorSchemeDark },
-        ], [])
+            { tag: `light`, index: 0, label: "", icon: <SchemeIcon label="Light theme" icon={SVGIcons.colorSchemeLight} /> },
+            { tag: `dark`, index: 1, label: "", icon: <SchemeIcon label="Dark theme" icon={SVGIcons.colorSchemeDark} /> },
+        ], [type])
     
-    const selected = useMemo(() => [`light`,`system`,`dark`].indexOf(colorScheme), [colorScheme])
+    const selected = useMemo(() => {
+        const activeTag = type === `switch` ? resolvedScheme : colorScheme
+        return items.findIndex((i) => i.tag === activeTag)
+    }, [items, type, resolvedScheme, colorScheme])
     
     if ( !mounted || selected == -1 ) return null;
 
     return type == `system` || type == `switch` ? <Segmented 
-        className={`--color-scheme --${type}`}
+        ref={ref as any}
+        variant={variant || themeVariant}
+        className={`--color-scheme --${type} ${className}`.trim()}
+        style={style}
         onSwitch={({ tag }) => {
             setColorScheme(tag! as ValueOf<typeof COLORTHEME>)
         }}
         selected={selected}
         items={items}
-        {...pops}
+        {...(rest as any)}
     /> : <Button 
+        ref={ref as any}
+        aria-label={`Switch color scheme (current: ${colorScheme})`}
         onClick={loopSchemes}
         style={style}
-        variant={variant}
+        variant={variant || themeVariant}
         as={`--color-scheme-switch ${className}`.trim()}>{
         colorScheme == `system` ? SVGIcons.colorSchemeSystem
         : colorScheme == `light` ? SVGIcons.colorSchemeLight 

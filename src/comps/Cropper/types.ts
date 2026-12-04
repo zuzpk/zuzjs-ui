@@ -1,9 +1,7 @@
+import { CropShape } from "@zuzjs/hooks";
 import { BoxProps } from "../../types";
 
-export enum CropShape {
-    Circle = "circle",
-    Square = "square"
-}
+export { CropShape };
 
 export type CropperProps = BoxProps & {
     src: string,

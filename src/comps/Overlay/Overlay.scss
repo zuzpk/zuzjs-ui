@@ -12,5 +12,10 @@ body {
     background: var(--overlay);
     z-index: var(--max-z-index);
     backdrop-filter: blur(var(--overlay-blur));
-    pointer-events: auto !important;
+}
+.--overlay:not([aria-hidden="true"]){
+    pointer-events: auto;
+}
+.--overlay[aria-hidden="true"]{
+    pointer-events: none;
 }

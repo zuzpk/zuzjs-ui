@@ -1,4 +1,4 @@
-"use client"
+"use client";
 import { ChangeEvent, Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTheme } from "../../hooks/useColorScheme";
 import { CHECKBOX, Variant } from "../../types/enums";
@@ -35,17 +35,37 @@ const CheckBox = ({
     ref?: Ref<CheckboxHandler>
 }) => {
     
-    const { name, required, type, value, size, variant, checked: defaultCheck, disabled, onSwitch, ...pops } = props;
+    const {
+        name,
+        required,
+        type,
+        value,
+        size,
+        variant,
+        checked: defaultCheck,
+        disabled,
+        onSwitch,
+        className,
+        onChange,
+        readOnly,
+        tabIndex,
+        autoFocus,
+        "aria-label": ariaLabel,
+        role,
+        id,
+        ...pops
+    } = props;
 
-        const form = useFormActions()
-        const setFieldValue = form?.setFieldValue
-        const inForm = Boolean(name && setFieldValue)
-        const error = useFormFieldError(name)
-        const formValue = useFormFieldValue(name)
+    const form = useFormActions()
+    const setFieldValue = form?.setFieldValue
+    const inForm = Boolean(name && setFieldValue)
+    const error = useFormFieldError(name)
+    const formValue = useFormFieldValue(name)
 
     const [ _checked, _setChecked ] = useState( defaultCheck || false )
     const bRef = useRef<HTMLInputElement>(null)
-    const { variant: themeVariant } = useTheme(true)!
+    const theme = useTheme(true)
+    const themeVariant = theme?.variant
 
     const isChecked = useMemo(() => {
         // If it's in a form, priority goes to formValue (even if false/true)
@@ -68,67 +88,57 @@ const CheckBox = ({
         if (defaultCheck !== undefined) _setChecked(defaultCheck);
     }, [defaultCheck]);
 
-    // useEffect(() => {
-    //     if (bRef.current && name && formValue !== undefined) {
-    //         if (bRef.current.checked !== formValue) {
-    //             bRef.current.checked = formValue;
-    //         }
-    //     }
-    // }, [formValue, name]);
-
-    const handleChange = (bool: boolean) => {
+    const handleChange = (bool: boolean, triggerChange = true) => {
         const cleanBool = !!bool;
         if (inForm && name) {
             setFieldValue?.(name, cleanBool)
         }
         _setChecked(cleanBool);
-        onSwitch?.(cleanBool, value || `cb`);
+        if (triggerChange) {
+            onSwitch?.(cleanBool, value || `cb`);
+        }
     };
 
     useImperativeHandle(ref, () => ({
         setChecked(mod, triggerChange = true) {
-            handleChange(mod);
+            handleChange(mod, triggerChange);
         },
         toggle(triggerChange = true) {
-            handleChange(!isChecked);
+            handleChange(!isChecked, triggerChange);
         }
-    }));
+    }), [isChecked, inForm, name, setFieldValue, onSwitch, value]);
     
     return <Label 
-        aria-hidden={disabled}
         className={[
             `--${(type || CHECKBOX.Default).toLowerCase()}`, 
             `${!type || type === CHECKBOX.Default ? `--checkbox` : `--switch`}`, 
             `--${(variant || themeVariant) || Variant.Small}`,
             `flex aic jcc ${isChecked ? `is-checked` : ``} rel`,
-            `${disabled ? `--disabled` : ``}`
-        ].join(` `).trim()}
+            `${disabled ? `--disabled` : ``}`,
+            className || ``
+        ].filter(Boolean).join(` `).trim()}
         {...pops as LabelProps } >
         {(!type || type == CHECKBOX.Default) && SVGIcons.check}
         <Input
             {...{} as InputProps}
-            ref={(node) => {
-                // Handle both our internal ref and the forwarded ref
-                (bRef as any).current = node;
-                // if (typeof ref === 'function') ref(node);
-                if (ref) (ref as any).current = node;
-            }} 
+            ref={bRef}
+            id={id}
             defaultChecked={isChecked}
-            // value={value || `cb`}
             type={`checkbox`}  
             className={`abs`}
             name={name}
             required={required || false}
+            readOnly={readOnly}
+            tabIndex={tabIndex}
+            autoFocus={autoFocus}
+            aria-label={ariaLabel}
+            role={role}
             onChange={(e: ChangeEvent<HTMLInputElement>) => {
                 e.stopPropagation()
-                handleChange(e.target.checked);
+                handleChange(e.target.checked, true);
+                onChange?.(e);
             }}
             disabled={disabled}
-            // onChange={(e: ChangeEvent<HTMLInputElement>) => {
-            //     onSwitch && onSwitch(e.target.checked, value || `cb`)
-            //     _setChecked(e.target.checked)
-            //     if ( name ) formActions?.setFieldValue(name, e.target.checked)
-            // }} 
             />
     </Label>
 

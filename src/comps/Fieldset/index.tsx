@@ -1,7 +1,9 @@
+"use client";
+
 import { Ref } from "react"
 import { useBase } from "../../hooks"
 import { useTheme } from "../../hooks/useColorScheme"
-import { Variant } from "../../types"
+import { BoxProps, Variant } from "../../types"
 import Box from "../Box"
 import { FieldsetProps } from "./types"
 
@@ -19,16 +21,18 @@ const Fieldset = ({
         className,
         style,
         rest
-    } = useBase(pops)
+    } = useBase<"div">(pops)
 
     return <Box 
+        {...(rest as BoxProps)}
+        ref={ref}
         as={`--fieldset --rel --flex --${variant || themeVariant || Variant.Medium} ${className}`.trim()}
         style={style}>
-            <Box as={`--legend --abs --${legendPlacement || `top-start`}`}>
-                {legend && 
-                    typeof legend === "string" ? 
-                        <legend>{legend}</legend> : legend}
-            </Box>
+            {legend ? (
+                <Box as={`--legend --abs --${legendPlacement || `top-start`}`}>
+                    {typeof legend === "string" ? <legend>{legend}</legend> : legend}
+                </Box>
+            ) : null}
         {children}
     </Box>
 

@@ -1,11 +1,13 @@
-import { dynamic, uuid } from "@zuzjs/core"
+"use client";
+
+import { dynamic } from "@zuzjs/core"
 import { KeyCode, useShortcuts } from "@zuzjs/hooks"
-import { createContext, ReactNode, Ref, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, ReactNode, Ref, useCallback, useContext, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react"
 import { useFx } from "../../hooks"
 import useBase from "../../hooks/useBase"
 import { useTheme } from "../../hooks/useColorScheme"
 import { BoxProps, ValueOf } from "../../types"
-import { DIALOG, TRANSITION_CURVES, TRANSITIONS, Variant } from "../../types/enums"
+import { DIALOG, SHEET, TRANSITION_CURVES, TRANSITIONS, Variant } from "../../types/enums"
 import Box from "../Box"
 import Cover from "../Cover"
 import Form from "../Form"
@@ -45,13 +47,13 @@ const Dialog = ({
     ref,
     ...props
 } : DialogProps & {
-    index: number,
-    onClose: (id: number) => void,
+    index?: number,
+    onClose?: (id: number) => void,
     ref?: Ref<DialogHandler>
 }) => {
 
     const { 
-        index, 
+        index = 0, 
         id, 
         title: _title,
         description: _description,
@@ -61,6 +63,7 @@ const Dialog = ({
         transition,
         curve,
         speed,
+        delay,
         type, 
         width,
         action: _action,
@@ -88,23 +91,27 @@ const Dialog = ({
         ...pops
     } = props
 
-    const dialogID = useMemo(() => uuid(12), [])
-    const [ title, setTitle ] = useState<string | ReactNode>(_title || ``)
-    const [ description, setDescription ] = useState<string | ReactNode>(_description || ``)
-    const [ msg, setMsg ] = useState<string | ReactNode>(content || message || ``)
+    const reactId = useId()
+    const dialogID = useMemo(() => reactId.replace(/:/g, ""), [reactId])
+    const titleId = `dialog-title-${dialogID}`
+    const [ title, setTitle ] = useState<string | ReactNode>(_title ?? ``)
+    const [ description, setDescription ] = useState<string | ReactNode>(_description ?? ``)
+    const [ msg, setMsg ] = useState<string | ReactNode>(content ?? message ?? ``)
     const [ dialogType, setDialogType ] = useState<ValueOf<typeof DIALOG>>(type || DIALOG.Dialog);
     const [ visible, setVisible ] = useState(false)
-    const [ render, setRender ] = useState(true)
+    const [ render ] = useState(true)
     const [ action, setAction ] = useState<DialogActionHandler[] | null>(() => {
         if (!_action) return null;
-        return _action.map((a) => ({
+        return _action.map((a, i) => ({
             ...a,
-            key: a.key || uuid(12)
+            key: a.key || `${dialogID}-action-${i}`
         }));
     })
     const [ loading, setLoading ] = useState(false)
     const [ isDirty, setIsDirty ] = useState(false)
     const isDirtyRef = useRef(false)
+    const showTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const autoHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const { 
         variant: themeVariant,
         spinner: themeSpinner,
@@ -122,76 +129,166 @@ const Dialog = ({
 
     const dialogAnimation = useFx({
         when: visible,
-        duration: speed || themeDialog?.speed || 0.3,
-        delay: themeDialog?.delay || 0.1,
+        duration: speed ?? themeDialog?.speed ?? 0.3,
+        delay: delay ?? themeDialog?.delay ?? 0.1,
         transition: transition || themeDialog?.transition || TRANSITIONS.SlideInBottom,
         curve: curve || themeDialog?.curve || TRANSITION_CURVES.EaseInOut,
         watch: [`scale`]
     })
 
-    const markDirty = (d: boolean) => {
+    const markDirty = useCallback((d: boolean) => {
         isDirtyRef.current = d
         setIsDirty(d)
-    }
+    }, [])
 
     useEffect(() => {
         if (dirty !== undefined) markDirty(dirty)
-    }, [dirty])
+    }, [dirty, markDirty])
 
     const contextValue = useMemo<DialogContextType>(() => ({
         setDirty: markDirty,
         isDirty,
-    }), [isDirty])
+    }), [isDirty, markDirty])
 
-    const closeDialog = () => {
+    const closeDialog = useCallback(() => {
+        if (autoHideTimerRef.current) {
+            clearTimeout(autoHideTimerRef.current)
+            autoHideTimerRef.current = null
+        }
         setVisible(false)
         isDirtyRef.current = false
         setIsDirty(false)
-        onClose(id!)
+        onClose?.(id ?? -1)
         onCancel?.()
         onHide?.()
-    }
+    }, [id, onClose, onCancel, onHide])
 
-    const tryClose = () => {
+    const tryClose = useCallback(() => {
         if (confirmClose && isDirtyRef.current && onBeforeClose) {
             onBeforeClose(closeDialog)
         } else {
             closeDialog()
         }
-    }
+    }, [confirmClose, onBeforeClose, closeDialog])
 
+    const closeDialogRef = useRef(closeDialog)
+    closeDialogRef.current = closeDialog
+    const tryCloseRef = useRef(tryClose)
+    tryCloseRef.current = tryClose
+    const onShowRef = useRef(onShow)
+    onShowRef.current = onShow
+
+    const stableLayerCloser = useCallback(() => {
+        closeDialogRef.current()
+    }, [])
 
     const shortcutsConfig = useMemo(() => [
         { 
             keys: [KeyCode.Escape], 
             callback: () => {
-                if (layerManager.isTop(closeDialog)) tryClose();
+                if (layerManager.isTop(stableLayerCloser)) tryCloseRef.current();
             }
         }
-    ], [visible]);
+    ], [stableLayerCloser]);
 
     useShortcuts(shortcutsConfig)
+
+    useImperativeHandle(ref, () => {
+        const showToast = (messageContent: string | ReactNode, duration?: number, nextType: ValueOf<typeof SHEET> = SHEET.Default) => {
+            if (autoHideTimerRef.current) {
+                clearTimeout(autoHideTimerRef.current)
+                autoHideTimerRef.current = null
+            }
+            setDialogType(nextType)
+            setMsg(messageContent)
+            setVisible(true)
+            if (duration && duration > 0) {
+                autoHideTimerRef.current = setTimeout(() => {
+                    closeDialogRef.current()
+                }, duration)
+            }
+        }
+
+        return {
+            setLoading: (mode: boolean) => setLoading(mode),
+            dialog: (nextTitle, nextMessage, nextActions, onShowCb) => {
+                setDialogType(DIALOG.Dialog)
+                setTitle(nextTitle)
+                setMsg(nextMessage)
+                setAction(nextActions ? nextActions.map((a, i) => ({
+                    ...a,
+                    key: a.key || `${dialogID}-action-${i}`
+                })) : null)
+                setVisible(true)
+                if (onShowCb) {
+                    if (showTimerRef.current) clearTimeout(showTimerRef.current)
+                    showTimerRef.current = setTimeout(() => {
+                        onShowCb()
+                    }, 500)
+                }
+            },
+            show: (messageContent, duration, nextType) => showToast(messageContent, duration, nextType ?? SHEET.Default),
+            success: (messageContent, duration) => showToast(messageContent, duration, SHEET.Success),
+            error: (messageContent, duration) => showToast(messageContent, duration, SHEET.Error),
+            warn: (messageContent, duration) => showToast(messageContent, duration, SHEET.Warn),
+            hide: () => closeDialogRef.current(),
+        }
+    }, [dialogID])
+
+    useEffect(() => {
+        setTitle(_title ?? ``)
+    }, [_title])
+
+    useEffect(() => {
+        setDescription(_description ?? ``)
+    }, [_description])
+
+    useEffect(() => {
+        setMsg(content ?? message ?? ``)
+    }, [content, message])
+
+    useEffect(() => {
+        if (type) setDialogType(type)
+    }, [type])
+
+    useEffect(() => {
+        if (!_action) {
+            setAction(null)
+            return
+        }
+        setAction(_action.map((a, i) => ({
+            ...a,
+            key: a.key || `${dialogID}-action-${i}`
+        })))
+    }, [_action, dialogID])
     
     useEffect(() => {
-        setDialogType(DIALOG.Dialog)
-        setMsg(content || message);
-        setTitle(title);
-        setDescription(description);
         setVisible(true);
 
-        setTimeout(() => {
-            onShow?.()
+        showTimerRef.current = setTimeout(() => {
+            onShowRef.current?.()
         }, 500)
+
+        return () => {
+            if (showTimerRef.current) {
+                clearTimeout(showTimerRef.current)
+                showTimerRef.current = null
+            }
+            if (autoHideTimerRef.current) {
+                clearTimeout(autoHideTimerRef.current)
+                autoHideTimerRef.current = null
+            }
+        }
     }, [])
 
     useEffect(() => {
         if (forceClose) {
-            closeDialog();
+            closeDialogRef.current();
         }
     }, [forceClose]);
 
     useEffect(() => {
-        if (requestClose !== undefined) tryClose();
+        if (requestClose !== undefined) tryCloseRef.current();
     }, [requestClose]);
 
     useEffect(() => {
@@ -200,18 +297,22 @@ const Dialog = ({
 
     useEffect(() => {
         if ( visible ){
-            layerManager.push(closeDialog)
+            layerManager.push(stableLayerCloser)
         }else{
-            layerManager.pop(closeDialog)
+            layerManager.pop(stableLayerCloser)
         }
-        return () => layerManager.pop(closeDialog)
-    }, [visible])
+        return () => layerManager.pop(stableLayerCloser)
+    }, [visible, stableLayerCloser])
 
     const baseZIndex = useMemo(() => 10000 + (index * 10), [index]);
 
     const _dialog = <Box
-        as={`--dialog --${(type ?? DIALOG.Default).toLowerCase()} ${visible ? `--visible` : ``} ${className} ${withClass} fixed abc`.trim()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={!noHead && title ? titleId : undefined}
+        as={`--dialog --${(dialogType ?? DIALOG.Default).toLowerCase()} ${visible ? `--visible` : ``} ${className} ${withClass} fixed abc`.trim()}
         style={{
+            ...style,
             ...dialogAnimation.style,
             zIndex: baseZIndex + 1,
             pointerEvents: inBackground == true ? 'none' : 'auto',
@@ -227,7 +328,8 @@ const Dialog = ({
 
         {!noHead && <DialogHead
             title={title} 
-            description={_description}
+            titleId={titleId}
+            description={description}
             titlePosition={titleAlignment || themeDialog?.titleAlignment || `center`}
             onClose={tryClose} />}
 
@@ -256,10 +358,11 @@ const Dialog = ({
             when={visible} />
         
         { useForm ? <Form 
+            {...formProps}
             onSubmit={((data: dynamic, result: ValidationResult) => {
+                formProps?.onSubmit?.(data as any, result as any);
                 onConfirm?.(data, result);
-            }) as any}
-            {...formProps}>{_dialog}</Form> : _dialog}
+            }) as any}>{_dialog}</Form> : _dialog}
     </></DialogContext.Provider>
 
 }

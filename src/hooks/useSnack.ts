@@ -47,7 +47,7 @@ const useSnack = () => {
 
     const ctx = useContext(LayersContext);
 
-    if (!ctx) throw new Error('useToast must be used inside <LayersProvider>');
+    if (!ctx) throw new Error('useSnack must be used inside <LayersProvider>');
 
     const base = (type: ToastProps['type'], data: Omit<ToastProps, 'id' | 'type'>) => ctx.add({ 
         type: `toast`,
@@ -92,9 +92,11 @@ const useSnack = () => {
             actions: [
                 {
                     label: ok?.label || "Ok",
+                    tag: ok?.tag,
+                    buttonProps: ok?.buttonProps,
                     onClick: (e) => {
                         ok?.onClick?.(e);
-                        hide(id);
+                        if ((ok?.hide ?? true) === true) hide(id);
                     }
                 }
             ]
@@ -116,6 +118,7 @@ const useSnack = () => {
                 {
                     label: ok?.label ?? "Ok",
                     tag: ok?.tag ?? `ok`,
+                    buttonProps: ok?.buttonProps,
                     onClick: (e: any) => {
                         ok?.onClick?.(e);
                         if ( ( ok?.hide ?? false ) === true ) hide(id);
@@ -124,6 +127,7 @@ const useSnack = () => {
                 {
                     label: cancel?.label ?? "Cancel",
                     tag: cancel?.tag ?? `cancel`,
+                    buttonProps: cancel?.buttonProps,
                     onClick: (e: any) => {
                         cancel?.onClick?.(e);
                         if ( (cancel?.hide ?? true) === true ) hide(id);

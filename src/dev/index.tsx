@@ -14,14 +14,22 @@ const DevTools : React.FC = (_props) => {
         { 
             keys: [KeyCode.F5], 
             callback: () => {
+                if (dh.current) {
+                    dh.current.hide();
+                    dh.current = null;
+                    return;
+                }
                 dh.current = dialog.show({
                     noHead: true,
                     withClass: `--devtools`,
-                    content: <DevToolsBox />
+                    content: <DevToolsBox />,
+                    onHide: () => {
+                        dh.current = null;
+                    }
                 })
             }
         }
-    ], []);
+    ], [dialog]);
 
     useShortcuts(shortcutsConfig)
     

@@ -9,20 +9,20 @@ body{
     --treenode-arrow-btn-size: 20px;
     --treenode-arrow-btn-opacity: 1;
     --treenode-arrow-icon-size: 12px;
-    --treenode-arrow-icon-color: #111;
+    --treenode-arrow-icon-color: var(--text-primary);
     --treenode-label-padding: 3px 6px;
     --treenode-label-radius: 3px 6px;
-    --treenode-label-hover: #f1f1f1;
+    --treenode-label-hover: var(--surface-hover);
     --treenode-label-bg: transparent;
-    --treenode-label-selected-bg: #eee;
-    --treenode-label-selected-color: #111;
-    --treenode-label-icon-color: #111;
+    --treenode-label-selected-bg: var(--muted);
+    --treenode-label-selected-color: var(--text-primary);
+    --treenode-label-icon-color: var(--text-primary);
     --treenode-label-icon-size: 15px;
-    --treenode-label-color: #111;
+    --treenode-label-color: var(--text-primary);
     --treenode-label-size: 15px;
     --treenode-label-gap: 6px;
     --treenode-sub-margin: 20px;
-    --treenode-icon-color: #111;
+    --treenode-icon-color: var(--text-primary);
 }
 
 .--treeview{

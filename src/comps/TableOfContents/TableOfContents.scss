@@ -8,6 +8,11 @@ body{
 .--table-of-contents{
 
     gap: var(--table-of-contents-gap);
+    anchor-scope: --toc-active;
+
+    &.--toc-empty:before{
+        display: none;
+    }
     
     .--toc-title{
         font-size: var(--table-of-contents-title-size);
@@ -37,9 +42,9 @@ body{
     }
 
     a:target,
-    a:target-current {
+    a[aria-current="location"] {
       anchor-name: --toc-active;
-      color: var(--primary) !important;
+      color: var(--table-of-contents-color-active) !important;
     }
 
     &:before{

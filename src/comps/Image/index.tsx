@@ -1,10 +1,9 @@
-import { Ref } from 'react';
-import { forwardRef, useMemo, useRef } from 'react';
-import { RefObject } from 'react';
-import { ScrollPhysicsOptions } from '@zuzjs/hooks';
+"use client";
+
+import { forwardRef, MutableRefObject, Ref, RefObject, useCallback, useRef } from 'react';
+import { ScrollPhysicsOptions, useScrollPhysics } from '@zuzjs/hooks';
 import { useBase } from '../../hooks';
 import { Props } from '../../types';
-import { useScrollPhysics } from '@zuzjs/hooks';
 import { useScrollView } from '../ScrollView/context';
 
 export type ImageProps = Props<`img`> & {
@@ -49,7 +48,6 @@ export type ImageProps = Props<`img`> & {
 const Image = forwardRef<HTMLImageElement, ImageProps>((props, ref) => {
 
     const innerRef = useRef<HTMLImageElement>(null)
-    const targetRef = useMemo(() => ref && typeof ref !== "function" && ref.current ? ref : innerRef, [ref])
     
     const { scrollPhysics, scrollContainer, ...restProps } = props
     
@@ -61,18 +59,34 @@ const Image = forwardRef<HTMLImageElement, ImageProps>((props, ref) => {
         style,
         className,
         rest
-    } = useBase<"img">(restProps, targetRef as any)
+    } = useBase<"img">(restProps, innerRef as any)
     
     // Apply scroll physics
-    useScrollPhysics(targetRef as RefObject<HTMLElement>, scrollPhysics, effectiveScrollContainer as RefObject<HTMLElement>)
+    useScrollPhysics(innerRef as RefObject<HTMLElement>, scrollPhysics, effectiveScrollContainer as RefObject<HTMLElement>)
+
+    const { ref: restRef, ...imgRest } = rest as typeof rest & { ref?: Ref<HTMLImageElement> };
+
+    const mergedRef = useCallback((node: HTMLImageElement | null) => {
+        innerRef.current = node;
+        if (typeof ref === "function") {
+            ref(node);
+        } else if (ref) {
+            (ref as MutableRefObject<HTMLImageElement | null>).current = node;
+        }
+        if (typeof restRef === "function") {
+            restRef(node);
+        } else if (restRef) {
+            (restRef as MutableRefObject<HTMLImageElement | null>).current = node;
+        }
+    }, [ref, restRef]);
     
-    if ( !rest.src || rest.src == `` ) return null
+    if ( !imgRest.src || imgRest.src == `` ) return null
 
     return <img 
-        ref={targetRef}
+        {...imgRest}
+        ref={mergedRef}
         style={style}
-        className={`${className} flex`}
-        {...rest} />
+        className={`${className} flex`.trim()} />
 
 })
 

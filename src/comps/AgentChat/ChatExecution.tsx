@@ -1,5 +1,7 @@
+"use client";
 import type { AgentRunStats, AgentTerminalExecution } from '@zuzjs/hooks';
-import { Flex, Text } from '../..';
+import Flex from '../Flex';
+import Text from '../Text';
 
 const ChatExecution: React.FC<{
   terminal?: AgentTerminalExecution[];

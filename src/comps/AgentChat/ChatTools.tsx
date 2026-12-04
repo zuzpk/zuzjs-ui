@@ -1,3 +1,4 @@
+"use client";
 import { useState } from 'react';
 import type { AgentToolInvocation } from './types';
 import Flex from '../Flex';

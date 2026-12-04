@@ -1,7 +1,8 @@
+"use client";
 
 import { useAnchor } from "@zuzjs/hooks";
 import { format, isValid, parse, parseISO } from "date-fns";
-import { forwardRef, InputEventHandler, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FocusEventHandler, forwardRef, InputEventHandler, KeyboardEventHandler, MouseEventHandler, MutableRefObject, Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBase } from "../../hooks";
 import { useTheme } from "../../hooks/useColorScheme";
@@ -16,7 +17,7 @@ import SVGIcons from "../svgicons";
 import Text from "../Text";
 import Button from "../Button";
 import Flex from "../Flex";
-import { DatePickerProps, DatePickerMode } from "./types";
+import { DatePickerProps } from "./types";
 
 /**
  * DatePicker component.
@@ -76,6 +77,8 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
         ...pops
     } = props
     
+    const safeMinuteStep = Math.max(1, Math.min(60, Math.floor(minuteStep || 1)));
+
     const form = useFormActions()
     const error = useFormFieldError(name)
     const formValue = useFormFieldValue(name)
@@ -85,39 +88,68 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
     // Try multiple formats: ISO, DD/M/YYYY, DD/MM/YYYY
     const parseFormValue = useCallback((val: unknown): Date | null => {
         if (!val) return null;
-        if (val instanceof Date) return val;
+        if (val instanceof Date) return isValid(val) ? val : null;
         if (typeof val === 'string') {
+            const trimmed = val.trim();
+            if (!trimmed) return null;
             // Try ISO format first
-            let parsed = parseISO(val);
+            let parsed = parseISO(trimmed);
             if (isValid(parsed)) return parsed;
             
             // Try common date formats
-            parsed = parse(val, 'dd/M/yyyy', new Date());
+            const baseDate = new Date(2000, 0, 1);
+            parsed = parse(trimmed, 'dd/M/yyyy', baseDate);
             if (isValid(parsed)) return parsed;
             
-            parsed = parse(val, 'dd/MM/yyyy', new Date());
+            parsed = parse(trimmed, 'dd/MM/yyyy', baseDate);
             if (isValid(parsed)) return parsed;
             
-            parsed = parse(val, 'dd-MM-yyyy', new Date());
+            parsed = parse(trimmed, 'dd-MM-yyyy', baseDate);
             if (isValid(parsed)) return parsed;
             
-            parsed = parse(val, 'MM/dd/yyyy', new Date());
+            parsed = parse(trimmed, 'MM/dd/yyyy', baseDate);
             if (isValid(parsed)) return parsed;
             
             return null;
         }
         return null;
     }, []);
+
+    const parseRangeValue = useCallback((val: unknown): CalendarRangeValue | null => {
+        if (typeof val === "object" && val !== null && ("start" in val || "end" in val)) {
+            const obj = val as { start?: unknown; end?: unknown };
+            return {
+                start: parseFormValue(obj.start),
+                end: parseFormValue(obj.end),
+            };
+        }
+        return null;
+    }, [parseFormValue]);
+
+    const sanitizeDate = useCallback((d?: Date | null): Date | null => {
+        return d && isValid(d) ? d : null;
+    }, []);
+
+    const sanitizeRange = useCallback((r?: CalendarRangeValue): CalendarRangeValue => ({
+        start: r?.start && isValid(r.start) ? r.start : null,
+        end: r?.end && isValid(r.end) ? r.end : null,
+    }), []);
     
     const [ choosing, setChoosing ] = useState(false);
     const [ currentDate, setCurrentDate ] = useState<Date | null>(() => {
-        if (dateValue !== undefined) return dateValue ?? null;
-        if (inForm && formValue) return parseFormValue(formValue) ?? defaultValue ?? null;
-        return defaultValue ?? null;
+        if (dateValue !== undefined) return sanitizeDate(dateValue);
+        if (inForm && formValue !== undefined && !(range && mode === "date")) {
+            return parseFormValue(formValue) ?? sanitizeDate(defaultValue);
+        }
+        return sanitizeDate(defaultValue);
     });
     const [ currentRange, setCurrentRange ] = useState<CalendarRangeValue>(() => {
-        if (rangeValue !== undefined) return rangeValue;
-        if (defaultRangeValue !== undefined) return defaultRangeValue;
+        if (rangeValue !== undefined) return sanitizeRange(rangeValue);
+        if (inForm && formValue !== undefined && range && mode === "date") {
+            const parsedRange = parseRangeValue(formValue);
+            if (parsedRange) return parsedRange;
+        }
+        if (defaultRangeValue !== undefined) return sanitizeRange(defaultRangeValue);
         return { start: null, end: null };
     });
     const {
@@ -127,73 +159,143 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
     } = useBase<"input">(pops)
     const _input = useRef<HTMLInputElement>(null);
     const _pop = useRef<HTMLDivElement>(null);
+    const prevFormValueRef = useRef<unknown>(formValue);
     const { variant: themeVariant } = useTheme(true)!
+
+    const {
+        ref: restRef,
+        onFocus: restOnFocus,
+        onClick: restOnClick,
+        onKeyDown: restOnKeyDown,
+        onInput: restOnInput,
+        onChange: restOnChange,
+        readOnly: restReadOnly,
+        ...inputRest
+    } = rest as typeof rest & {
+        ref?: Ref<HTMLInputElement>;
+    };
+
+    const setInputRef = useCallback((node: HTMLInputElement | null) => {
+        _input.current = node;
+        if (typeof ref === "function") {
+            ref(node);
+        } else if (ref) {
+            (ref as MutableRefObject<HTMLInputElement | null>).current = node;
+        }
+        if (typeof restRef === "function") {
+            restRef(node);
+        } else if (restRef) {
+            (restRef as MutableRefObject<HTMLInputElement | null>).current = node;
+        }
+    }, [ref, restRef]);
 
     useEffect(() => {
         if (typeof dateValue !== "undefined") {
+            const nextDate = sanitizeDate(dateValue);
             setCurrentDate(prev => {
-                // Only update if the date actually changed
-                if (prev?.getTime() !== dateValue?.getTime()) {
-                    onDateChange?.(dateValue);
-                    return dateValue;
+                if (prev?.getTime() !== nextDate?.getTime()) {
+                    return nextDate;
                 }
                 return prev;
             });
         }
-    }, [dateValue, onDateChange]);
+    }, [dateValue, sanitizeDate]);
 
-    // Sync form value to state when form initializes or updates
+    // Sync form value to state when form initializes, updates, or resets
     useEffect(() => {
-        if (inForm && formValue !== undefined && formValue !== null) {
+        const prevVal = prevFormValueRef.current;
+        prevFormValueRef.current = formValue;
+
+        if (!inForm) return;
+
+        const isEmptyReset = formValue === null || formValue === "" || (formValue === undefined && prevVal !== undefined);
+
+        if (range && mode === "date") {
+            if (isEmptyReset) {
+                setCurrentRange(prev => (prev.start === null && prev.end === null) ? prev : { start: null, end: null });
+                return;
+            }
+            const parsedRange = parseRangeValue(formValue);
+            if (parsedRange) {
+                setCurrentRange(prev => {
+                    if (prev.start?.getTime() === parsedRange.start?.getTime() && prev.end?.getTime() === parsedRange.end?.getTime()) {
+                        return prev;
+                    }
+                    return parsedRange;
+                });
+            }
+            return;
+        }
+
+        if (isEmptyReset) {
+            setCurrentDate(prev => prev === null ? prev : null);
+            return;
+        }
+
+        if (formValue !== undefined) {
             const parsed = parseFormValue(formValue);
             if (parsed) {
                 setCurrentDate(prev => {
-                    // Only update if the date actually changed
                     if (prev?.getTime() !== parsed.getTime()) {
-                        onDateChange?.(parsed);
                         return parsed;
                     }
                     return prev;
                 });
             }
         }
-    }, [inForm, formValue, parseFormValue, onDateChange]);
+    }, [inForm, formValue, range, mode, parseFormValue, parseRangeValue]);
 
     useEffect(() => {
         if (typeof rangeValue !== "undefined") {
-            setCurrentRange(rangeValue);
-            onRangeChange?.(rangeValue);
+            const nextRange = sanitizeRange(rangeValue);
+            setCurrentRange(prev => {
+                if (prev.start?.getTime() === nextRange.start?.getTime() && prev.end?.getTime() === nextRange.end?.getTime()) {
+                    return prev;
+                }
+                return nextRange;
+            });
         }
-    }, [rangeValue, onRangeChange]);
+    }, [rangeValue, sanitizeRange]);
 
-    // Time mode state
+    // Time mode state (deterministic on SSR; hydrated with live time on open)
     const [tempHour, setTempHour] = useState<number>(() => {
-        const hour = currentDate?.getHours() ?? new Date().getHours();
-        // For 12-hour format, convert to display hour
+        const validCurrent = currentDate && isValid(currentDate) ? currentDate : null;
+        if (!validCurrent) return use12Hours ? 12 : 0;
+        const hour = validCurrent.getHours();
         if (use12Hours) {
             return hour === 0 ? 12 : (hour > 12 ? hour - 12 : hour);
         }
         return hour;
     });
-    const [tempMinute, setTempMinute] = useState<number>(() => currentDate?.getMinutes() ?? new Date().getMinutes());
-    const [tempSecond, setTempSecond] = useState<number>(() => currentDate?.getSeconds() ?? 0);
+    const [tempMinute, setTempMinute] = useState<number>(() => {
+        const validCurrent = currentDate && isValid(currentDate) ? currentDate : null;
+        return validCurrent ? validCurrent.getMinutes() : 0;
+    });
+    const [tempSecond, setTempSecond] = useState<number>(() => {
+        const validCurrent = currentDate && isValid(currentDate) ? currentDate : null;
+        return validCurrent ? validCurrent.getSeconds() : 0;
+    });
     const [tempPeriod, setTempPeriod] = useState<"AM" | "PM">(() => {
-        const hour = currentDate?.getHours() ?? new Date().getHours();
-        return hour < 12 ? "AM" : "PM";
+        const validCurrent = currentDate && isValid(currentDate) ? currentDate : null;
+        if (!validCurrent) return "AM";
+        return validCurrent.getHours() < 12 ? "AM" : "PM";
     });
 
-    const handleInput : InputEventHandler<HTMLInputElement>  = (event) => {
-        if (numeric ) {
-            event.currentTarget.value = event.currentTarget.value.replace(/[^0-9.]/g, '').replace(/(\..*?)\..*/g, '$1');            
+    const handleInput: InputEventHandler<HTMLInputElement> = useCallback((event) => {
+        if (numeric) {
+            event.currentTarget.value = event.currentTarget.value.replace(/[^0-9.]/g, '').replace(/(\..*?)\..*/g, '$1');
         }
-    }
+        restOnInput?.(event);
+    }, [numeric, restOnInput]);
 
-    const handleFocus = () => {
+    const openChooser = useCallback(() => {
         // Initialize temp values with current time or now for time mode
         if (mode === "time") {
-            const baseHour = currentDate?.getHours() ?? new Date().getHours();
-            const baseMinute = currentDate?.getMinutes() ?? new Date().getMinutes();
-            const baseSecond = currentDate?.getSeconds() ?? 0;
+            const validCurrent = currentDate && isValid(currentDate) ? currentDate : null;
+            const now = new Date();
+            const baseHour = validCurrent ? validCurrent.getHours() : now.getHours();
+            const baseMinute = validCurrent ? validCurrent.getMinutes() : now.getMinutes();
+            const baseSecond = validCurrent ? validCurrent.getSeconds() : 0;
             
             // For 12-hour format, convert 24-hour to 12-hour display
             if (use12Hours) {
@@ -205,13 +307,30 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
             }
             
             // Round minute to nearest valid step if needed
-            const validMinute = Math.round(baseMinute / minuteStep) * minuteStep;
+            const validMinute = Math.round(baseMinute / safeMinuteStep) * safeMinuteStep;
             setTempMinute(validMinute >= 60 ? 0 : validMinute);
             
             setTempSecond(baseSecond);
         }
         setChoosing(true);
-    };
+    }, [mode, currentDate, use12Hours, safeMinuteStep]);
+
+    const handleFocus: FocusEventHandler<HTMLInputElement> = useCallback((event) => {
+        openChooser();
+        restOnFocus?.(event);
+    }, [openChooser, restOnFocus]);
+
+    const handleClick: MouseEventHandler<HTMLInputElement> = useCallback((event) => {
+        openChooser();
+        restOnClick?.(event);
+    }, [openChooser, restOnClick]);
+
+    const handleKeyDown: KeyboardEventHandler<HTMLInputElement> = useCallback((e) => {
+        if (e.key === `Enter`) {
+            onConfirm?.(e.currentTarget.value);
+        }
+        restOnKeyDown?.(e);
+    }, [onConfirm, restOnKeyDown]);
 
     // Generate hour options for time mode
     const hourOptions = useMemo(() => {
@@ -229,11 +348,11 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
     const minuteOptions = useMemo(() => {
         if (mode !== "time") return [];
         const minutes = [];
-        for (let m = 0; m < 60; m += minuteStep) {
+        for (let m = 0; m < 60; m += safeMinuteStep) {
             minutes.push(m);
         }
         return minutes;
-    }, [mode, minuteStep]);
+    }, [mode, safeMinuteStep]);
 
     // Generate second options for time mode
     const secondOptions = useMemo(() => {
@@ -264,7 +383,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
         onDateChange?.(newDate);
         
         // Update form value
-        if (inForm && name) {
+        if (inForm && name && isValid(newDate)) {
             form?.setFieldValue?.(name, newDate.toISOString());
         }
         
@@ -281,7 +400,8 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
 
     const inputValue = useMemo(() => {
         if (range && mode === "date") {
-            const { start, end } = currentRange;
+            const start = currentRange.start && isValid(currentRange.start) ? currentRange.start : null;
+            const end = currentRange.end && isValid(currentRange.end) ? currentRange.end : null;
             if (start && end) {
                 return `${format(start, dateFormat)} - ${format(end, dateFormat)}`;
             }
@@ -291,45 +411,45 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
             return value || ``;
         }
 
-        return currentDate ? format(currentDate, dateFormat) : (value || ``);
+        return currentDate && isValid(currentDate) ? format(currentDate, dateFormat) : (value || ``);
     }, [currentDate, currentRange, dateFormat, range, value, mode]);
 
     const inputPlaceholder = useMemo(() => {
         if (placeholder) return placeholder;
-        if (range && mode === "date") {
-            return `${format(new Date(), `MMM d, yyy`)} - ${format(new Date(), `MMM d, yyy`)}`;
-        }
         if (mode === "time") {
-            const now = new Date();
-            return format(now, dateFormat);
+            return use12Hours
+                ? (showSeconds ? "hh:mm:ss AM" : "hh:mm AM")
+                : (showSeconds ? "HH:mm:ss" : "HH:mm");
         }
-        return format(currentDate ?? new Date(), `MMM d, yyy`);
-    }, [currentDate, placeholder, range, mode, dateFormat]);
+        if (range && mode === "date") {
+            return "Select date range";
+        }
+        return "Select date";
+    }, [placeholder, range, mode, use12Hours, showSeconds]);
 
     const iconSvg = mode === "time" ? SVGIcons.clock : SVGIcons.calendar;
+    const isReadOnly = mode === "time" ? true : (restReadOnly ?? !restOnChange);
 
     const trigger = useMemo(() => <Box 
         as={`--date-picker --${variant || themeVariant || Variant.Medium} rel flex aic ${className}${error ? ` --has-error` : ``}`} 
-        data-value={currentDate ? currentDate.toISOString() : ``} >
+        data-value={currentDate && isValid(currentDate) ? currentDate.toISOString() : ``} >
         { icon ? `string` === typeof icon ? <Icon as={`mr:10 c:#666`} name={icon} /> : icon : <Span as={`--date-picker-icon flex aic jcc`}>{iconSvg}</Span> }
         <input
+            {...inputRest}
             name={name}
-            ref={_input}
+            ref={setInputRef}
             value={inputValue}
             className={`--input --${variant || themeVariant || Variant.Medium} flex`.trim()}
             style={style}
             onFocus={handleFocus}
+            onClick={handleClick}
             onInput={handleInput}
+            onChange={restOnChange}
             placeholder={inputPlaceholder}
-            readOnly={mode === "time"}
-            onKeyDown={(e) => {
-                if ( e.key == `Enter` ){
-                    onConfirm?.(e.currentTarget.value);
-                }
-            }}
-            {...rest}
+            readOnly={isReadOnly}
+            onKeyDown={handleKeyDown}
             autoComplete="off" />
-    </Box>, [className, currentDate, handleFocus, handleInput, icon, inputPlaceholder, inputValue, onConfirm, rest, style, themeVariant, variant, error, name, mode, iconSvg])
+    </Box>, [className, currentDate, handleFocus, handleClick, handleInput, handleKeyDown, icon, inputPlaceholder, inputRest, inputValue, isReadOnly, restOnChange, setInputRef, style, themeVariant, variant, error, name, iconSvg])
 
     const { root, canUseDocument, floatingRef, floatingStyle } = useAnchor(trigger, '--date-picker-anchor', {
         open: choosing,
@@ -339,6 +459,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
     })
 
     useEffect(() => {
+        if (typeof document === "undefined") return;
         const handleClickOutside = (e: MouseEvent) => {
             
             const target = e.target as Node;
@@ -362,6 +483,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
     }, [choosing]);
 
     useEffect(() => {
+        if (typeof document === "undefined") return;
         const handleEsc = (e: KeyboardEvent) => {
             if (e.key === "Escape" && choosing) {
                 setChoosing(false);
@@ -389,7 +511,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
             as={`--date-picker-chooser abs flex ${mode === "time" ? "cols" : "aic"} ${variant ? `--${variant}` : ``}`}>
             {mode === "time" ? (
                 <>
-                    <Flex cols gap={10} as={`--time-picker-selector p:12`}>
+                    <Flex gap={10} as={`--time-picker-selector p:12`}>
                         {/* Hour selector */}
                         <Flex cols as={`flex:1`}>
                             <Text as={`tac s:sm mb:8 c:$muted`}>Hour</Text>
@@ -397,6 +519,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
                                 {hourOptions.map(h => (
                                     <Button
                                         key={`hour-${h}`}
+                                        type="button"
                                         variant={variant || themeVariant || Variant.Small}
                                         onClick={() => setTempHour(h)}
                                         as={[
@@ -416,6 +539,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
                                 {minuteOptions.map(m => (
                                     <Button
                                         key={`minute-${m}`}
+                                        type="button"
                                         variant={variant || themeVariant || Variant.Small}
                                         onClick={() => setTempMinute(m)}
                                         as={[
@@ -436,6 +560,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
                                     {secondOptions.map(s => (
                                         <Button
                                             key={`second-${s}`}
+                                            type="button"
                                             variant={variant || themeVariant || Variant.Small}
                                             onClick={() => setTempSecond(s)}
                                             as={[
@@ -457,6 +582,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
                                     {(["AM", "PM"] as const).map(p => (
                                         <Button
                                             key={`period-${p}`}
+                                            type="button"
                                             variant={variant || themeVariant || Variant.Small}
                                             onClick={() => setTempPeriod(p)}
                                             as={[
@@ -474,6 +600,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
                     {/* Action buttons for time mode */}
                     <Flex aic jcc gap={8} as={`p:12 pt:0`}>
                         <Button 
+                            type="button"
                             kind="subtle" 
                             onClick={handleTimeCancel}
                             variant={variant || themeVariant || Variant.Small}
@@ -481,6 +608,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
                             Cancel
                         </Button>
                         <Button 
+                            type="button"
                             kind="solid" 
                             onClick={handleTimeConfirm}
                             variant={variant || themeVariant || Variant.Small}
@@ -504,27 +632,29 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
                     defaultRangeValue={defaultRangeValue}
                     variant={variant || themeVariant || Variant.Medium}
                     onChange={(dt, meta) => {
-                        setCurrentDate(dt)
-                        onDateChange?.(dt)
+                        const validDt = dt && isValid(dt) ? dt : null;
+                        setCurrentDate(validDt)
+                        onDateChange?.(validDt)
                         // Update form value
-                        if (inForm && name && dt) {
-                            form?.setFieldValue?.(name, dt.toISOString());
+                        if (inForm && name) {
+                            form?.setFieldValue?.(name, validDt ? validDt.toISOString() : null);
                         }
                         if (meta?.source !== "month") {
                             setChoosing(false)
                         }
                     }}
                     onRangeChange={(nextRange) => {
-                        setCurrentRange(nextRange)
-                        onRangeChange?.(nextRange)
+                        const validRange = sanitizeRange(nextRange);
+                        setCurrentRange(validRange)
+                        onRangeChange?.(validRange)
                         // Update form value
-                        if (inForm && name && nextRange.start && nextRange.end) {
+                        if (inForm && name && validRange.start && validRange.end) {
                             form?.setFieldValue?.(name, {
-                                start: nextRange.start.toISOString(),
-                                end: nextRange.end.toISOString()
+                                start: validRange.start.toISOString(),
+                                end: validRange.end.toISOString()
                             });
                         }
-                        if (nextRange.start && nextRange.end) {
+                        if (validRange.start && validRange.end) {
                             setChoosing(false)
                         }
                     }} />
@@ -533,7 +663,7 @@ const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>((props, ref) =>
 
     return <>
         {root}
-        {canUseDocument
+        {canUseDocument && choosing
             ? createPortal(chooser, document.body)
             : null}
     </>

@@ -1,50 +1,15 @@
-import { CSSProperties, ReactNode, useEffect, useRef, useState } from "react";
+"use client";
+
+import { Children, CSSProperties, ReactNode, UIEventHandler, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useBase } from "../../hooks";
 import { BoxProps } from "../../types";
 import Box from "../Box";
 import ScrollView from "../ScrollView";
 import { GridBreakpoints, GridProps } from "./types";
 
-/**
- * Grid component.
- *
- * @example
- * // Basic usage
- * ```tsx
- * <Grid columns={3} gap={12}><div>1</div><div>2</div><div>3</div></Grid>
- * ```
- *
- * @example
- * // Responsive breakpoints
- * ```tsx
- * <Grid cols={{ sm: 1, md: 2, lg: 3 }} gap={12}>
- *   <div>Item 1</div>
- *   <div>Item 2</div>
- *   <div>Item 3</div>
- * </Grid>
- * ```
- *
- * @example
- * // Advanced usage with template and named areas
- * ```tsx
- * <Grid
- *   columns="200px 1fr"
- *   rows="60px 1fr 40px"
- *   areas={`"header header" "sidebar main" "footer footer"`}
- *   gap={8}
- * >
- *   <div style={{ gridArea: "header" }}>Header</div>
- *   <div style={{ gridArea: "sidebar" }}>Sidebar</div>
- *   <div style={{ gridArea: "main" }}>Main</div>
- *   <div style={{ gridArea: "footer" }}>Footer</div>
- * </Grid>
- * ```
- * @remarks
- * Legacy shorthand props (`cols`, `gapX`, `gapY`, `align`, `justify`, `flow`, `autoCols`, `autoRows`, `template`)
- * are still supported for backwards compatibility.
- */
+const BREAKPOINT_ORDER = ["ph", "sm", "md", "lg", "xl"] as const;
 
-const mediaQueries: Record<string, string> = {
+const mediaQueries: Record<(typeof BREAKPOINT_ORDER)[number], string> = {
     ph: `(max-width: 599px)`,
     sm: `(min-width: 600px) and (max-width: 767px)`,
     md: `(min-width: 768px)`,
@@ -67,14 +32,16 @@ const resolveJustify = (value?: GridProps["justify"]) => {
     return value;
 };
 
-const toNumeric = (value: string | number | undefined, fallback: number) => {
-    if (typeof value === "number") return value;
+function toNumeric(value: string | number | undefined, fallback: number): number;
+function toNumeric(value: string | number | undefined, fallback?: undefined): number | undefined;
+function toNumeric(value: string | number | undefined, fallback?: number): number | undefined {
+    if (typeof value === "number") return Number.isFinite(value) ? value : fallback;
     if (typeof value === "string") {
         const parsed = Number.parseFloat(value);
         return Number.isFinite(parsed) ? parsed : fallback;
     }
     return fallback;
-};
+}
 
 const resolveExplicitColumnCount = (value?: string | number) => {
     if (typeof value === "number" && value > 0) {
@@ -129,6 +96,8 @@ const Grid = (props: GridProps) => {
     } = props;
 
     const { className, style, rest } = useBase(pops);
+    const rawId = useId();
+    const stableGridId = useMemo(() => `grid-${rawId.replace(/:/g, "")}`, [rawId]);
 
     const resolvedCols = columns ?? cols;
     const resolvedRows = rows;
@@ -141,20 +110,19 @@ const Grid = (props: GridProps) => {
     const resolvedAutoRows = autoRow ?? autoRows;
     const resolvedTemplate = areas ?? template;
 
+    const hasResponsiveCols = isBreakpointObject(resolvedCols);
+    const hasResponsiveRows = isBreakpointObject(resolvedRows);
+
     const viewportRef = useRef<HTMLDivElement>(null);
     const [virtualWidth, setVirtualWidth] = useState(0);
+    const [browserViewportWidth, setBrowserViewportWidth] = useState(0);
     const [measuredViewportHeight, setMeasuredViewportHeight] = useState(0);
     const [scrollTop, setScrollTop] = useState(0);
-    const browserViewportWidth = typeof window !== "undefined" ? window.innerWidth : 0;
-
-    // Determine base values - use 'md' breakpoint as default, or the value itself if not a breakpoint object
-    const baseColsValue = isBreakpointObject(resolvedCols) ? (resolvedCols as GridBreakpoints).md : resolvedCols;
-    const baseRowsValue = isBreakpointObject(resolvedRows) ? (resolvedRows as GridBreakpoints).md : resolvedRows;
 
     const gridStyles: CSSProperties = {
         ...( inline ? { display: "inline-grid" } : {} ),
-        gridTemplateColumns: resolveTrackTemplate(baseColsValue),
-        gridTemplateRows: resolveTrackTemplate(baseRowsValue),
+        ...(!hasResponsiveCols ? { gridTemplateColumns: resolveTrackTemplate(resolvedCols) } : {}),
+        ...(!hasResponsiveRows ? { gridTemplateRows: resolveTrackTemplate(resolvedRows) } : {}),
         columnGap: resolvedGapX,
         rowGap: resolvedGapY,
         alignItems: resolvedAlign,
@@ -167,10 +135,12 @@ const Grid = (props: GridProps) => {
     };
 
     useEffect(() => {
-        if (!virtualize) return;
+        if (!virtualize || typeof window === "undefined") return;
 
         const updateWidth = () => {
-            const nextWidth = viewportRef.current?.clientWidth ?? browserViewportWidth;
+            const winWidth = window.innerWidth;
+            setBrowserViewportWidth(winWidth);
+            const nextWidth = viewportRef.current?.clientWidth ?? winWidth;
             setVirtualWidth(nextWidth);
             const nextHeight = viewportRef.current?.clientHeight ?? 0;
             setMeasuredViewportHeight(nextHeight);
@@ -194,69 +164,66 @@ const Grid = (props: GridProps) => {
         };
     }, [virtualize]);
 
-    // Generate responsive CSS if breakpoints are provided
-    let responsiveStyleSheet = '';
-    if (isBreakpointObject(resolvedCols)) {
-        Object.entries(resolvedCols).forEach(([bp, val]) => {
-            if (val === undefined) return;
-            const query = mediaQueries[bp as keyof typeof mediaQueries];
-            if (query) {
-                const template = resolveTrackTemplate(val);
-                responsiveStyleSheet += `@media ${query} { [data-grid-id="${className || 'grid'}"][data-grid-cols] { grid-template-columns: ${template}; } } `;
+    // Generate responsive CSS in deterministic breakpoint order
+    const responsiveStyleSheet = useMemo(() => {
+        let css = "";
+        if (hasResponsiveCols) {
+            const colsObj = resolvedCols as GridBreakpoints;
+            for (const bp of BREAKPOINT_ORDER) {
+                const val = colsObj[bp];
+                if (val === undefined) continue;
+                const templateStr = resolveTrackTemplate(val);
+                css += `@media ${mediaQueries[bp]} { [data-grid-id="${stableGridId}"][data-grid-cols] { grid-template-columns: ${templateStr}; } } `;
             }
-        });
-    }
-    if (isBreakpointObject(resolvedRows)) {
-        Object.entries(resolvedRows).forEach(([bp, val]) => {
-            if (val === undefined) return;
-            const query = mediaQueries[bp as keyof typeof mediaQueries];
-            if (query) {
-                const template = resolveTrackTemplate(val);
-                responsiveStyleSheet += `@media ${query} { [data-grid-id="${className || 'grid'}"][data-grid-rows] { grid-template-rows: ${template}; } } `;
+        }
+        if (hasResponsiveRows) {
+            const rowsObj = resolvedRows as GridBreakpoints;
+            for (const bp of BREAKPOINT_ORDER) {
+                const val = rowsObj[bp];
+                if (val === undefined) continue;
+                const templateStr = resolveTrackTemplate(val);
+                css += `@media ${mediaQueries[bp]} { [data-grid-id="${stableGridId}"][data-grid-rows] { grid-template-rows: ${templateStr}; } } `;
             }
-        });
-    }
+        }
+        return css.trim();
+    }, [hasResponsiveCols, hasResponsiveRows, resolvedCols, resolvedRows, stableGridId]);
 
     // Build data attributes for responsive cols/rows
-    const dataAttrs: Record<string, string> = {};
-    let dataGridId = '';
-    if (isBreakpointObject(resolvedCols) || isBreakpointObject(resolvedRows)) {
-        dataGridId = className || `grid-${Date.now()}`;
-        dataAttrs['data-grid-id'] = dataGridId;
-        if (isBreakpointObject(resolvedCols)) {
-            dataAttrs['data-grid-cols'] = 'responsive';
+    const dataAttrs = useMemo(() => {
+        const attrs: Record<string, string> = {};
+        if (hasResponsiveCols || hasResponsiveRows) {
+            attrs['data-grid-id'] = stableGridId;
+            if (hasResponsiveCols) {
+                attrs['data-grid-cols'] = 'responsive';
+            }
+            if (hasResponsiveRows) {
+                attrs['data-grid-rows'] = 'responsive';
+            }
         }
-        if (isBreakpointObject(resolvedRows)) {
-            dataAttrs['data-grid-rows'] = 'responsive';
-        }
-    }
+        return attrs;
+    }, [hasResponsiveCols, hasResponsiveRows, stableGridId]);
 
-    // Inject responsive styles if needed
-    if (responsiveStyleSheet && typeof document !== 'undefined') {
-        let styleEl = document.getElementById('--grid-responsive-styles');
-        if (!styleEl) {
-            styleEl = document.createElement('style');
-            styleEl.id = '--grid-responsive-styles';
-            document.head.appendChild(styleEl);
-        }
-        if (styleEl.textContent && !styleEl.textContent.includes(responsiveStyleSheet)) {
-            styleEl.textContent += responsiveStyleSheet;
-        } else if (!styleEl.textContent) {
-            styleEl.textContent = responsiveStyleSheet;
-        }
-    }
+    // Inject & clean up responsive styles inside useEffect (SSR-safe)
+    useEffect(() => {
+        if (!responsiveStyleSheet || typeof document === "undefined") return;
+        const styleEl = document.createElement("style");
+        styleEl.setAttribute("data-grid-style", stableGridId);
+        styleEl.textContent = responsiveStyleSheet;
+        document.head.appendChild(styleEl);
+
+        return () => {
+            styleEl.remove();
+        };
+    }, [responsiveStyleSheet, stableGridId]);
 
     if (virtualize) {
+        const childArray = Children.toArray(rest.children);
         const count = typeof virtualCount === "number"
             ? virtualCount
-            : Array.isArray(rest.children)
-                ? rest.children.length
-                : rest.children
-                    ? 1
-                    : 0;
+            : childArray.length;
 
         const effectiveGapX = toNumeric(resolvedGapX as string | number | undefined, 10);
-        const explicitCols = !isBreakpointObject(resolvedCols)
+        const explicitCols = !hasResponsiveCols
             ? resolveExplicitColumnCount(resolvedCols)
             : null;
         const resolvedItemMinWidth = virtualItemMinWidth
@@ -267,12 +234,11 @@ const Grid = (props: GridProps) => {
         const dynamicCols = explicitCols
             ? explicitCols
             : Math.max(1, Math.floor((widthForCalc + effectiveGapX) / (resolvedItemMinWidth + effectiveGapX)));
-        const viewportHeightFromProps = toNumeric(scrollViewProps?.style?.height as string | number | undefined, 0);
+        const viewportHeightFromProps = toNumeric(scrollViewProps?.style?.height as string | number | undefined, undefined);
         const effectiveViewportHeight = virtualViewportHeight
             ?? viewportHeightFromProps
-            ?? measuredViewportHeight
-            ?? 620;
-        const effectiveRowHeight = virtualRowHeight ?? resolvedItemMinWidth;
+            ?? (measuredViewportHeight > 0 ? measuredViewportHeight : 620);
+        const effectiveRowHeight = Math.max(1, virtualRowHeight ?? resolvedItemMinWidth);
 
         const totalRows = Math.ceil(count / dynamicCols);
         const startRow = Math.max(0, Math.floor(scrollTop / effectiveRowHeight) - virtualOverscanRows);
@@ -287,8 +253,8 @@ const Grid = (props: GridProps) => {
         for (let index = startIndex; index < endIndex; index += 1) {
             if (virtualRenderItem) {
                 visibleChildren.push(virtualRenderItem(index));
-            } else if (Array.isArray(rest.children)) {
-                visibleChildren.push(rest.children[index]);
+            } else if (index < childArray.length) {
+                visibleChildren.push(childArray[index]);
             }
         }
 
@@ -326,7 +292,12 @@ const Grid = (props: GridProps) => {
             </ScrollView>
         }
 
+        const { onScroll: restOnScroll, children: _ignoredChildren, ...boxRest } = rest as typeof rest & {
+            onScroll?: UIEventHandler<HTMLDivElement>;
+        };
+
         return <Box
+            {...(boxRest as BoxProps)}
             ref={ref}
             className={[className].filter(Boolean).join(" ")}
             style={{
@@ -334,21 +305,31 @@ const Grid = (props: GridProps) => {
                 overflowY: "auto",
                 overflowX: "hidden",
             }}
-            onScroll={(event: any) => setScrollTop(event.currentTarget.scrollTop)}
-            {...rest as BoxProps}>
+            onScroll={(event) => {
+                setScrollTop(event.currentTarget.scrollTop);
+                restOnScroll?.(event);
+            }}>
             <Box ref={viewportRef}>
                 {gridNode}
             </Box>
         </Box>
     }
 
-    return <Box
-        ref={ref}
+    const gridElement = <Box
+        ref={scrollView ? undefined : ref}
         className={["--grid", className].filter(Boolean).join(" ")}
         style={gridStyles}
         {...(dataAttrs as any)}
         {...rest as BoxProps}
-    />
+    />;
+
+    if (scrollView) {
+        return <ScrollView ref={ref as any} {...scrollViewProps}>
+            {gridElement}
+        </ScrollView>;
+    }
+
+    return gridElement;
 
 
 }

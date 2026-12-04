@@ -33,7 +33,7 @@
     }
     &.--bw-you{
         --bubble-radius: var(--bubble-radius-you, var(--bubble-radius-default));
-        --bubble-stamp-color: var(--bubble-stamp-color-me, var(--text-primary));
+        --bubble-stamp-color: var(--bubble-stamp-color-you, var(--text-primary));
         .--avatar {
             --avatar-bg: var(--bubble-avatar-bg, var(--bubble-avatar-bg-you));
         }

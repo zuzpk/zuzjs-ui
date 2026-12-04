@@ -1,5 +1,6 @@
+"use client";
 import { CropShape, useImageCropper } from "@zuzjs/hooks";
-import { forwardRef, useImperativeHandle } from "react";
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import useBase from "../../hooks/useBase";
 import { BoxProps } from "../../types";
 import Box from "../Box";
@@ -33,6 +34,8 @@ const Cropper = forwardRef<CropHandler, CropperProps>((props, ref) => {
         className,
         rest
     } = useBase<"div">(pops)
+
+    const [currentScale, setCurrentScale] = useState<number>(value || 1);
     
     const {
         canvasRef,
@@ -48,35 +51,75 @@ const Cropper = forwardRef<CropHandler, CropperProps>((props, ref) => {
         value || 1
     );
 
+    const updateScale = useCallback((nextScale: number) => {
+        setCurrentScale(nextScale);
+        setScale(nextScale);
+    }, [setScale]);
+
+    useEffect(() => {
+        if (value !== undefined) {
+            setCurrentScale(value);
+            setScale(value);
+        }
+    }, [value, setScale]);
+
     useImperativeHandle(ref, () => ({
         getCropped(){
-            return crop()!
+            return crop() ?? ""
         },
         setScale(scale){
-            setScale(scale)
+            updateScale(scale)
         }
-    }))
+    }), [crop, updateScale]);
 
-      
+    const lastTouchRef = useRef<{ x: number; y: number } | null>(null);
+
+    const handleTouchStart = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
+        const touch = e.touches[0];
+        if (!touch) return;
+        lastTouchRef.current = { x: touch.clientX, y: touch.clientY };
+        handleMouseDown();
+    }, [handleMouseDown]);
+
+    const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
+        const touch = e.touches[0];
+        if (!touch) return;
+        const prev = lastTouchRef.current;
+        const movementX = prev ? touch.clientX - prev.x : 0;
+        const movementY = prev ? touch.clientY - prev.y : 0;
+        lastTouchRef.current = { x: touch.clientX, y: touch.clientY };
+        handleMouseMove({ movementX, movementY } as React.MouseEvent<HTMLCanvasElement>);
+    }, [handleMouseMove]);
+
+    const handleTouchEnd = useCallback(() => {
+        lastTouchRef.current = null;
+        handleMouseUp();
+    }, [handleMouseUp]);
+
     return <Box 
-        as={`--cropper --${shape || CropShape.Circle} ${className}`}
+        as={`--cropper --${shape || CropShape.Circle} ${className}`.trim()}
         style={style}
         {...rest as BoxProps}>
         <canvas
             ref={canvasRef}
             width={size || 200}
             height={size || 200}
+            style={{ touchAction: "none" }}
             onMouseDown={handleMouseDown}
             onMouseUp={handleMouseUp}
             onMouseLeave={handleMouseUp}
-            onMouseMove={handleMouseMove} />
+            onMouseMove={handleMouseMove}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={handleTouchEnd} />
         <Box as={`--cropper-slider`}>
             <Slider
-                onChange={num => setScale(num as number)}
+                onChange={num => updateScale(num as number)}
                 min={1} 
                 max={3} 
                 step={0.01} 
-                value={value || 1} />
+                value={currentScale} />
         </Box>
     </Box>
     

@@ -1,3 +1,4 @@
+"use client";
 import { useEffect, useState } from 'react';
 import type { AgentPermissionRequest } from '@zuzjs/hooks';
 import Button from '../Button';

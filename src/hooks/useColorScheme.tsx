@@ -1,5 +1,5 @@
 "use client"
-import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { DialogProps } from "../comps/Dialog/types";
 import { DrawerProps } from "../comps/Drawer/types";
 import { GroupProps } from "../comps/Group";
@@ -16,18 +16,18 @@ const MATCH_MEDIA = `(prefers-color-scheme: dark)`
 const SSR = typeof window === 'undefined'
 
 const getResolvedScheme = (): `light` | `dark` => {
-    if (SSR) return `light`
+    if (SSR || typeof window.matchMedia !== 'function') return `light`
     return window.matchMedia(MATCH_MEDIA).matches ? `dark` : `light`
 }
 
 const DEFAULT_THEME_CONTEXT: ThemeContextProps = {
     colorScheme: `system`,
-    resolvedScheme: getResolvedScheme(),
+    resolvedScheme: `light`,
     setColorScheme: () => {}
 }
 
 type ColorScheme = ValueOf<typeof COLORTHEME>
-// type _Variant = ValueOf<typeof Variant>
+
 export interface ThemeConfig {
     /**
      * Auto generated zuzMap.ts
@@ -42,7 +42,7 @@ export interface ThemeConfig {
      */
     dialog?: Omit<DialogProps, `id` | `title` | `message` | `action` | `onShow` | `onHide`>,
     /**
-     * Dialog Default Settings
+     * Drawer Default Settings
      */
     drawer?: Omit<DrawerProps, `as` | `children` | `onClose`>,
     /**
@@ -110,6 +110,7 @@ export const ThemeProvider = ({
     ...conf
 } : ThemeProviderProps) => {
 
+    // Synchronously register zuzMap if provided so first-render children resolve hashed classes
     if ( zuzMap ) setZuzMap(zuzMap)
         
     return <Theme 
@@ -119,153 +120,176 @@ export const ThemeProvider = ({
     
 }
 
-const Theme = ({ children, storageKey, forceTheme, ...config } : ThemeProviderProps) => {
-
-    const [colorScheme, setThemeState] = useState(() => forceTheme || getTheme(storageKey!, `system`))
-    const [resolvedTheme, setResolvedTheme] = useState(() => forceTheme || getTheme(storageKey!));
-    // const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark' | undefined>(() => {
-    //     if ( SSR ) return undefined
-    //     return colorScheme === 'system' ? window?.matchMedia(MATCH_MEDIA).matches ? 'dark' : 'light' : colorScheme
-    // });
-
-    const getCurrentScheme = (e?: MediaQueryList | MediaQueryListEvent) => {
-        if (!e) e = window.matchMedia(MATCH_MEDIA)
-        return e.matches ? `dark` : `light`
+const getTheme = (key: string, fallback: ColorScheme = `system`): ColorScheme => {
+    if (SSR) return fallback
+    try {
+      const saved = window.localStorage.getItem(key)
+      if (saved === `light` || saved === `dark` || saved === `system`) {
+          return saved
+      }
+    } catch {
+      // Unsupported / private mode
     }
+    return fallback
+}
+
+const Theme = ({ children, storageKey = `--ucs`, forceTheme, ...config } : ThemeProviderProps) => {
+
+    // Start SSR-deterministically (avoid hydration mismatch), then sync from storage/matchMedia in useEffect
+    const [colorScheme, setThemeState] = useState<ColorScheme>(() => forceTheme || `system`)
+    const [resolvedTheme, setResolvedTheme] = useState<`light` | `dark`>(() =>
+        forceTheme && forceTheme !== `system` ? forceTheme : `light`
+    )
+
+    const getCurrentScheme = useCallback((e?: MediaQueryList | MediaQueryListEvent): `light` | `dark` => {
+        if (SSR || typeof window.matchMedia !== 'function') return `light`
+        const mq = e || window.matchMedia(MATCH_MEDIA)
+        return mq.matches ? `dark` : `light`
+    }, [])
 
     const applyColorScheme = useCallback((theme: ColorScheme) => {
-        
-        let last = theme == `system` ? getCurrentScheme() : theme
-        const d = document.documentElement
-        
-        d.setAttribute(`color-scheme`, last)
-        d.style.colorScheme = last
-
+        const last: `light` | `dark` = theme === `system` ? getCurrentScheme() : theme
+        if (typeof document !== `undefined`) {
+            const d = document.documentElement
+            d.setAttribute(`color-scheme`, last)
+            d.style.colorScheme = last
+        }
         setResolvedTheme(last)
-
     }, [getCurrentScheme])
 
     const switchColorScheme = useCallback((theme: ColorScheme) => {
         setThemeState(theme);
-        localStorage.setItem(storageKey!, theme);
+        try {
+            if (!SSR) {
+                window.localStorage.setItem(storageKey, theme);
+            }
+        } catch {
+            // Private browsing / quota / disabled storage
+        }
         applyColorScheme(theme)
-    }, [colorScheme])
+    }, [storageKey, applyColorScheme])
+
+    // Sync initial persisted preference on client mount (hydration-safe)
+    useEffect(() => {
+        if (forceTheme) {
+            setThemeState(forceTheme)
+            applyColorScheme(forceTheme)
+            return
+        }
+        const saved = getTheme(storageKey, `system`)
+        setThemeState(saved)
+        applyColorScheme(saved)
+    }, [forceTheme, storageKey, applyColorScheme])
 
     const withMediaQuery = useCallback((e: MediaQueryListEvent | MediaQueryList) => {
-        const resolved = getCurrentScheme(e)
-        setResolvedTheme(resolved)
-    
-          if (colorScheme === 'system') {
-            applyColorScheme('system')
-          }
-        },
-        [colorScheme]
-    )
+        const activeScheme = forceTheme || colorScheme
+        if (activeScheme === 'system') {
+            const resolved = getCurrentScheme(e)
+            if (typeof document !== `undefined`) {
+                const d = document.documentElement
+                d.setAttribute(`color-scheme`, resolved)
+                d.style.colorScheme = resolved
+            }
+            setResolvedTheme(resolved)
+        }
+    }, [colorScheme, forceTheme, getCurrentScheme])
 
     useEffect(() => {
-        if ( colorScheme == undefined )
-            window.localStorage.getItem(storageKey!) as ColorScheme || `system`
-    }, [colorScheme])
-
-    useEffect(() => {
+        if (SSR || typeof window.matchMedia !== 'function') return
         const media = window.matchMedia(MATCH_MEDIA)
         media.addEventListener(`change`, withMediaQuery)
-        // withMediaQuery(media)
+        return () => media.removeEventListener(`change`, withMediaQuery)
     }, [withMediaQuery])
 
-
     useEffect(() => {
-
+        if (SSR) return
         const handleStorage = (e: StorageEvent) => {
-            if ( e.key != storageKey ){
-                return
-            }
-            if ( !e.newValue ){
+            if (e.key !== storageKey) return
+            if (!e.newValue) {
                 switchColorScheme(`system`)
+            } else if (e.newValue === `light` || e.newValue === `dark` || e.newValue === `system`) {
+                switchColorScheme(e.newValue)
             }
-            else
-                switchColorScheme(e.newValue as ColorScheme)
         }
 
         window.addEventListener(`storage`, handleStorage)
-
         return () => window.removeEventListener(`storage`, handleStorage)
-
-    }, [switchColorScheme])
-
+    }, [storageKey, switchColorScheme])
 
     useEffect(() => {
         applyColorScheme((forceTheme || colorScheme || `system`) as ColorScheme)
-    }, [colorScheme])
+    }, [colorScheme, forceTheme, applyColorScheme])
 
     useEffect(() => {
-        if ( config.squircle ) {
-
-            const style = document.body.style
-            const supportsNative = CSS.supports('corner-shape', 'squircle');
-
-            if (supportsNative) {
-                style.setProperty('--corner-shape', 'squircle');
-                style.setProperty('--radius-xs', '60px');
-                style.setProperty('--radius-sm', '60px');
-                style.setProperty('--radius-md', '60px');
-                style.setProperty('--radius-lg', '60px');
-                style.setProperty('--radius-xl', '70px');
-                style.setProperty('--radius-xxl', '90px');
-            }
-            // else {
-            //     /** 
-            //      * SVG Mask Fallback (Firefox/Safari)
-            //      * Uses a path that approximates a squircle. 
-            //      * The viewbox is 1x1 to work with mask-size: 100% 
-            //      */
-            //     const svgSquircle = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1' preserveAspectRatio='none'%3E%3Cpath d='M 0,0.5 C 0,0 0,0 0.5,0 S 1,0 1,0.5 1,1 0.5,1 0,1 0,0.5' fill='white'/%3E%3C/svg%3E";
-            //     style.setProperty('--squircle-mask', `url("${svgSquircle}")`);
-            //     // In the fallback, we usually use the SVG mask instead of radius values
-            // }
-
-            // Inject the global "apply to all" rule
-            const styleTag = document.createElement('style');
-            styleTag.id = '--squircle-global-styles';
-
-            styleTag.innerHTML = `
-                *:not(.--round) {
-                    ${supportsNative 
-                        ? 'corner-shape: var(--corner-shape);' 
-                        : 'mask-image: var(--squircle-mask); mask-size: 100% 100%; -webkit-mask-image: var(--squircle-mask); -webkit-mask-size: 100% 100%;'
-                    }
-                }
-            `;
-            
-            document.head.appendChild(styleTag);
-
-            // Cleanup function to remove the style tag if config.squircle is disabled
-            return () => {
-                const existingTag = document.getElementById('--squircle-global-styles');
-                if (existingTag) existingTag.remove();
-            };
-
+        if (!config.squircle || typeof document === `undefined` || typeof CSS === `undefined` || typeof CSS.supports !== `function`) {
+            return
         }
+
+        const supportsNative = CSS.supports('corner-shape', 'squircle');
+        if (!supportsNative) return;
+
+        const style = document.body.style
+        const propsToSet: Record<string, string> = {
+            '--corner-shape': 'squircle',
+            '--radius-xs': '60px',
+            '--radius-sm': '60px',
+            '--radius-md': '60px',
+            '--radius-lg': '60px',
+            '--radius-xl': '70px',
+            '--radius-xxl': '90px',
+        };
+        const prevValues: Record<string, string> = {};
+        for (const [k, v] of Object.entries(propsToSet)) {
+            prevValues[k] = style.getPropertyValue(k);
+            style.setProperty(k, v);
+        }
+
+        const existingTag = document.getElementById('--squircle-global-styles');
+        const styleTag = (existingTag as HTMLStyleElement | null) || document.createElement('style');
+        styleTag.id = '--squircle-global-styles';
+        styleTag.textContent = `*:not(.--round) { corner-shape: var(--corner-shape); }`;
+        if (!existingTag) {
+            document.head.appendChild(styleTag);
+        }
+
+        return () => {
+            for (const [k, prev] of Object.entries(prevValues)) {
+                if (prev) style.setProperty(k, prev);
+                else style.removeProperty(k);
+            }
+            const tag = document.getElementById('--squircle-global-styles');
+            if (tag) tag.remove();
+        };
     }, [config.squircle])
 
+    const contextValue = useMemo<ThemeContextProps>(() => ({
+        colorScheme,
+        resolvedScheme: resolvedTheme,
+        setColorScheme: switchColorScheme,
+        ...config
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }), [
+        colorScheme,
+        resolvedTheme,
+        switchColorScheme,
+        config.variant,
+        config.group,
+        config.dialog,
+        config.drawer,
+        config.spinner,
+        config.toast,
+        config.tooltip,
+        config.squircle,
+    ]);
+
+    const safeStorageKey = JSON.stringify(storageKey);
+
     return (
-        <ThemeContext value={{ 
-            colorScheme: colorScheme as ColorScheme, 
-            resolvedScheme: resolvedTheme! as "dark" | "light", 
-            setColorScheme: switchColorScheme,
-            ...config
-        }}>
+        <ThemeContext value={contextValue}>
             { forceTheme ? null : <script 
                 suppressHydrationWarning
                 dangerouslySetInnerHTML={{ 
-                    __html: `const el = document.documentElement
-                    const themes = ['light', 'dark']
-                    let theme = localStorage.getItem(\`${storageKey}\`) || "system";
-                    if (theme === "system") {
-                        theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-                    }
-                    document.documentElement.setAttribute("color-scheme", theme);
-                    document.documentElement.style.colorScheme = theme;`
+                    __html: `(()=>{try{var t=localStorage.getItem(${safeStorageKey})||"system";if(t==="system"){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}if(t!=="light"&&t!=="dark"){t="light";}var d=document.documentElement;d.setAttribute("color-scheme",t);d.style.colorScheme=t;}catch(e){}})();`
                 }}
             /> }
             <LayersProvider>
@@ -274,15 +298,4 @@ const Theme = ({ children, storageKey, forceTheme, ...config } : ThemeProviderPr
         </ThemeContext>
     );
     
-}
-
-const getTheme = (key: string, fallback?: string) => {
-    if (SSR) return undefined
-    let theme
-    try {
-      theme = localStorage.getItem(key) || undefined
-    } catch (e) {
-      // Unsupported
-    }
-    return theme || fallback
 }

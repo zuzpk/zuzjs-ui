@@ -8,12 +8,14 @@ import Text from '../Text';
 
 const DialogHead : React.FC<{
     title?: string | ReactNode,
+    titleId?: string,
     description?: string | ReactNode,
     titlePosition?: `left` | `center` | `right`,
     onClose: () => void,
     variant?: ValueOf<typeof Variant>
 }> = ({
     title = `Alert`,
+    titleId,
     description,
     titlePosition = `center`,
     onClose
@@ -24,11 +26,13 @@ const DialogHead : React.FC<{
                 `--${title ? `title` : `dot`} rel`,
                 `--position-${titlePosition}`
             ]}>
-            <Text as={`--dialog-title`}>{title}</Text>
+            <Text id={titleId} as={`--dialog-title`}>{title}</Text>
             {description && <Text as={`--dialog-description`}>{description}</Text>}
         </Flex>
         <Button 
-            onClick={(e) => onClose()}
+            type="button"
+            aria-label="Close"
+            onClick={() => onClose()}
             className={`--closer abs ${titlePosition == `center` ? `center-v` : ``}`}>
                 {SVGIcons.close}
             </Button>

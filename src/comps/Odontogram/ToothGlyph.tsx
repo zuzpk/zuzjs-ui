@@ -62,9 +62,19 @@ export function ToothIcon({ tooth, size = 40, selected = false, flagged = false,
   const shape = getToothShape(tooth);
   if (!shape) return null;
   const merged = { ...DEFAULT_THEME, ...theme };
+  const rawViewBox = keepRotation ? shape.rotatedViewBox : shape.viewBox;
+  const parts = rawViewBox.split(" ").map(Number);
+  const viewBox = parts.length === 4 && parts.every((n) => Number.isFinite(n))
+    ? (() => {
+        const [vx, vy, vw, vh] = parts;
+        const padX = Math.ceil(vw * 0.12) + 2;
+        const padY = Math.ceil(vh * 0.12) + 2;
+        return `${vx - padX} ${vy - padY} ${vw + padX * 2} ${vh + padY * 2}`;
+      })()
+    : rawViewBox;
   return (
     <svg
-      viewBox={keepRotation ? shape.rotatedViewBox : shape.viewBox}
+      viewBox={viewBox}
       width={size}
       height={size}
       className={className}

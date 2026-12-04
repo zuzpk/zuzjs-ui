@@ -10,7 +10,7 @@ const useDrawer = () => {
 
     const ctx = useContext(LayersContext);
 
-    if (!ctx) throw new Error('useDialog must be used inside <LayersProvider>');
+    if (!ctx) throw new Error('useDrawer must be used inside <LayersProvider>');
 
     // Track last drawer ID for convenience close
     const lastDrawerIdRef = useRef<number | null>(null);

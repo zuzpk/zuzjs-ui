@@ -1,4 +1,5 @@
-import React, { memo, useState } from "react";
+"use client";
+import React, { memo, useId, useState } from "react";
 import { ToothGlyph } from "./ToothGlyph";
 import type { OdontogramTheme, ToothId, ToothShape } from "./types";
 
@@ -17,13 +18,14 @@ interface ToothViewProps {
 export const ToothView = memo(function ToothView({
   shape, selected, flagged, disabled, readOnly, showLabels, theme, onToggle,
 }: ToothViewProps) {
+  const uid = useId();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const interactive = !disabled && !readOnly;
 
   return (
     <g
-      id={`tooth-${shape.id}`}
+      id={`${uid}-tooth-${shape.id}`}
       data-tooth-id={shape.id}
       data-selected={selected}
       role="button"

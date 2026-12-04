@@ -17,7 +17,7 @@
 @use "../comps/Carousel/Carousel.scss";
 @use "../comps/ChatBubble/Bubble.scss";
 @use "../comps/ChatList/ChatList.scss";
-@use "../comps/Checkbox/Checkbox.scss";
+@use "../comps/CheckBox/Checkbox.scss";
 @use "../comps/CodeBlock/CodeBlock.scss";
 @use "../comps/ColorPicker/ColorPicker.scss";
 @use "../comps/ColorScheme/ColorScheme.scss";
@@ -58,7 +58,7 @@
 @use "../comps/Switch/Switch.scss";
 @use "../comps/Table/Table.scss";
 @use "../comps/TableOfContents/TableOfContents.scss";
-@use "../comps/Tabview/TabView.scss";
+@use "../comps/TabView/TabView.scss";
 @use "../comps/Terminal/Terminal.scss";
 @use "../comps/Text/Text.scss";
 @use "../comps/TextArea/Textarea.scss";
@@ -78,7 +78,6 @@ button{
     cursor: pointer;
 }
 input{
-    user-select: none;
     &:-webkit-autofill {
         background-color: transparent !important;
         -webkit-box-shadow: 0 0 0px 1000px transparent inset;
@@ -381,6 +380,7 @@ body {
     &.--ass{align-self: flex-start;}
     &.--asc{align-self: center;}
     &.--ase{align-self: flex-end;}
+    &.--ais{align-items: flex-start;}
     &.--aic{align-items: center;}
     &.--aie{align-items: flex-end;}
     &.--aib{align-items: baseline;}

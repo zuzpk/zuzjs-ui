@@ -48,14 +48,28 @@ const appendTimelineName = (container: HTMLElement, timelineName: string) => {
     }
 };
 
+const removeTimelineName = (container: HTMLElement, timelineName: string) => {
+    const remaining = (container.style.getPropertyValue("scroll-timeline-name") || "")
+        .split(",")
+        .map((x) => x.trim())
+        .filter((x) => Boolean(x) && x !== timelineName);
+
+    if (remaining.length > 0) {
+        container.style.setProperty("scroll-timeline-name", remaining.join(", "));
+    } else {
+        container.style.removeProperty("scroll-timeline-name");
+    }
+};
+
 const bindTimelineToScrollContainer = (
     scopeClass: string,
     timelineName: string,
     scrollContainerSelector?: string
-) => {
-    if (typeof document === "undefined") return;
+): HTMLElement[] => {
+    if (typeof document === "undefined") return [];
 
     const scopes = Array.from(document.querySelectorAll(`.${scopeClass}`)) as HTMLElement[];
+    const bound: HTMLElement[] = [];
 
     scopes.forEach((scopeEl) => {
         let container: HTMLElement | null = null;
@@ -76,15 +90,17 @@ const bindTimelineToScrollContainer = (
 
         if (!container) return;
         appendTimelineName(container, timelineName);
+        bound.push(container);
     });
+
+    return bound;
 };
 
 const useScrollScenes = (config: ScrollScenesConfig): UseScrollScenesReturn => {
     const serialized = React.useMemo(() => JSON.stringify(config), [config]);
+    const configRef = React.useRef(config);
 
-    if (process.env.NODE_ENV === 'development') {
-        // eslint-disable-next-line react-hooks/rules-of-hooks
-        const configRef = React.useRef(config);
+    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') {
         if (configRef.current !== config) {
             console.warn(
                 '[zuz] useScrollScenes: config object is not stable. ' +
@@ -115,7 +131,19 @@ const useScrollScenes = (config: ScrollScenesConfig): UseScrollScenesReturn => {
     React.useEffect(() => {
         if (!supportsScrollTimeline) return;
         ensureStyleTag(model.id, model.cssText);
-        bindTimelineToScrollContainer(model.scopeClass, model.timelineName, model.scrollContainerSelector);
+        const boundContainers = bindTimelineToScrollContainer(
+            model.scopeClass,
+            model.timelineName,
+            model.scrollContainerSelector
+        );
+
+        return () => {
+            boundContainers.forEach((c) => removeTimelineName(c, model.timelineName));
+            if (typeof document !== "undefined") {
+                const tag = document.getElementById(`zuz-scroll-scenes-${model.id}`);
+                if (tag) tag.remove();
+            }
+        };
     }, [
         model.id,
         model.cssText,

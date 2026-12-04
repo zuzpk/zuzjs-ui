@@ -1,3 +1,4 @@
+"use client";
 import React from "react";
 import useBase from "../../hooks/useBase";
 import Flex from "../Flex";
@@ -10,8 +11,8 @@ const Stack = ({
 
     const {
         gap,
-        width = 200,
-        height = 200,
+        width,
+        height,
         horizontal = false,
         deck = true,
         deckOffset = 4,
@@ -28,22 +29,38 @@ const Stack = ({
         className,
         rest
     } = useBase<"div">(pops)
+
+    const {
+        onMouseEnter: externalOnMouseEnter,
+        onMouseLeave: externalOnMouseLeave,
+        ...restProps
+    } = rest
     
     if (deck) {
+        const deckWidth = width ?? 200;
+        const deckHeight = height ?? 200;
         const totalChildren = React.Children.count(children);
         const dirMultiplier = deckDirection === 'left' ? 1 : -1;
         return <Flex 
+            {...restProps as any}
             ref={ref} 
             as={`--stack rel --${horizontal == true ? `h` : `v`} ${className}`.trim()}
             style={{
-                width, height,
-                maxWidth: width,
-                maxHeight: height,
+                width: deckWidth,
+                height: deckHeight,
+                maxWidth: deckWidth,
+                maxHeight: deckHeight,
                 ..._style,
                 [`--hover-trigger` as any]: 0
             }}
-            onMouseEnter={(e) => e.currentTarget.style.setProperty('--hover-trigger', `1`)}
-            onMouseLeave={(e) => e.currentTarget.style.setProperty('--hover-trigger', '0')}>
+            onMouseEnter={(e) => {
+                e.currentTarget.style.setProperty('--hover-trigger', `1`);
+                externalOnMouseEnter?.(e);
+            }}
+            onMouseLeave={(e) => {
+                e.currentTarget.style.setProperty('--hover-trigger', '0');
+                externalOnMouseLeave?.(e);
+            }}>
             {React.Children.map(children, (child, index) => {
                 if (!React.isValidElement(child)) return child;
 
@@ -67,9 +84,10 @@ const Stack = ({
                 // Pushes items outward symmetrically on X axis depending on direction
                 const hoverXOffset = factor * (deckOffsetX * 1.5);
 
+                const childProps = (child as React.ReactElement<any>).props || {};
 
-                return React.cloneElement(child, {
-                    ...(child as any).props,
+                return React.cloneElement(child as React.ReactElement<any>, {
+                    ...childProps,
                     style: {
                         position: 'absolute',
                         width: '100%',
@@ -81,9 +99,9 @@ const Stack = ({
                             translateX(calc(${baseTranslateX}px + (var(--hover-trigger) * ${hoverXOffset}px)))
                         `.trim(),
                         transformOrigin: 'bottom center',
-                        ...((child as any).props.style || {})
-                    },
-                    as: `${(child as any).props.as || ""} anim:0.2s`
+                        transition: 'transform 0.2s ease',
+                        ...(childProps.style || {})
+                    }
                 });
 
             })}
@@ -93,7 +111,15 @@ const Stack = ({
 
     return (
         <Flex 
-            ref={ref} 
+            {...rest as any}
+            ref={ref}
+            cols={!horizontal}
+            gap={gap}
+            style={{
+                ...(width !== undefined ? { width } : {}),
+                ...(height !== undefined ? { height } : {}),
+                ..._style,
+            }}
             as={`--stack --${horizontal == true ? `h` : `v`} ${className}`.trim()}>
             {children}
         </Flex>

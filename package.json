@@ -1,6 +1,6 @@
 {
   "name": "@zuzjs/ui",
-  "version": "1.1.45",
+  "version": "1.1.46",
   "description": "ZuzJS UI Library",
   "keywords": [
     "react",
@@ -32,6 +32,11 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js",
+      "require": "./dist/server.cjs"
+    },
     "./devtools": {
       "types": "./dist/devtools.d.ts",
       "import": "./dist/devtools.js",
@@ -39,6 +44,10 @@
     },
     "./styles": "./dist/css/styles.css"
   },
+  "sideEffects": [
+    "*.css",
+    "*.scss"
+  ],
   "files": [
     "dist"
   ],
@@ -48,8 +57,10 @@
     "dev": "npm-run-all -p dev:*",
     "build": "rm -rf dist && tsup && npm run build:css",
     "build:css": "sass src/scss:dist/css --style compressed --no-source-map",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/ui.test.mjs",
     "prepare": "husky",
-    "publish": "npm run build && node publish-pre.js && npm publish && node publish-post.js"
+    "publish": "node publish-pre.js && (npm publish; EXIT=$?; node publish-post.js $EXIT; exit $EXIT)"
   },
   "dependencies": {
     "@zuzjs/core": "workspace:*",
@@ -58,11 +69,7 @@
     "chokidar": "^5.0.0",
     "commander": "^14.0.3",
     "date-fns": "^4.1.0",
-    "js-cookie": "^3.0.5",
     "libphonenumber-js": "^1.13.7",
-    "md5": "^2.3.0",
-    "moment": "^2.30.1",
-    "nanoid": "^5.1.9",
     "react-markdown": "^10.1.0",
     "rehype-katex": "^7.0.1",
     "remark-breaks": "^4.0.0",
@@ -77,13 +84,12 @@
     "react-dom": "^19.2.3"
   },
   "devDependencies": {
-    "@types/md5": "^2.3.6",
-    "@types/node": "^25.5.0",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.2.13",
     "@types/react-dom": "^19.2.3",
     "npm-run-all": "^4.1.5",
     "rollup-plugin-dts": "^6.5.1",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "typescript": "^6.0.3"
   }
 }

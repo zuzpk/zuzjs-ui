@@ -1,3 +1,4 @@
+"use client";
 import { createContext, useContext, RefObject } from 'react';
 
 const ScrollViewContext = createContext<RefObject<HTMLDivElement | null> | null>(null);

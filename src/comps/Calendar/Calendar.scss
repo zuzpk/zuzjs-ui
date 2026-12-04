@@ -301,7 +301,7 @@ body{
                 height: var(--time-knob-head-size);
                 background: var(--time-knob-bg, var(--red-500));
                 border-radius: 50%;
-                left: -(var(--time-knob-head-height));
+                left: calc(var(--time-knob-head-size) * -0.5);
             }
         }
 
@@ -377,7 +377,7 @@ body{
 
             .--appointment{
                 background: var(--large-calendar-appointment-bg-custom, var(--large-calendar-appointment-bg));
-                border-left: var(--large-calendar-appointment-border, 3px solid var(--large-calendar-appointment-border));
+                border-left: 3px solid var(--large-calendar-appointment-border);
                 color: var(--large-calendar-appointment-color-custom, var(--large-calendar-appointment-color));
                 border-radius: var(--large-calendar-appointment-radius, 10px);
                 overflow: hidden;

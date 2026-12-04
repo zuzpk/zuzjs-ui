@@ -81,6 +81,7 @@ export interface OptionItemProps {
     o: Option,
     // value: Option,
     selected?: boolean,
+    active?: boolean,
     checkIcon?: string | ReactNode,
     depth?: number,
     hasSubOptions?: boolean,

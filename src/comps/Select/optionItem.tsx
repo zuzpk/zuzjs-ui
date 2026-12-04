@@ -1,6 +1,6 @@
+"use client";
 import React from "react";
 import Box from "../Box";
-import Button from "../Button";
 import Flex from "../Flex";
 import Icon from "../Icon";
 import SVGIcons from "../svgicons";
@@ -18,6 +18,7 @@ import { OptionItemProps } from "./types";
 const OptionItem = ({ 
     checkIcon, 
     selected,
+    active = false,
     updateValue, 
     o,
     depth = 0,
@@ -29,7 +30,7 @@ const OptionItem = ({
 } : OptionItemProps): React.ReactElement => {
 
     const check = checkIcon ? 
-        typeof checkIcon === `string` ? <Icon name={`checkIcon`} /> 
+        typeof checkIcon === `string` ? <Icon name={checkIcon} /> 
             : checkIcon
                 : SVGIcons.check;
 
@@ -42,21 +43,33 @@ const OptionItem = ({
         forceExpanded,
     });
 
-    return <Button
+    return <Box
+        role="option"
+        aria-selected={selected === true}
+        aria-disabled={isDisabled || undefined}
+        data-active={active ? "true" : undefined}
+        tabIndex={isDisabled ? -1 : 0}
         onClick={(e) => {
             if ( isDisabled ) return
             e.stopPropagation()
             updateValue(o)
         }}
-        disabled={isDisabled}
+        onKeyDown={(e: React.KeyboardEvent) => {
+            if (isDisabled) return
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault()
+                e.stopPropagation()
+                updateValue(o)
+            }
+        }}
         style={{ "--select-option-indent": `${depth * 14}px` } as React.CSSProperties}
-        as={`--select-option-item minW:max-content --no-shrink ${selected ? `--selected` : ``} ${isDisabled ? `--disabled` : ``} ${hasSubOptions ? `--has-sub-options` : ``} rel`.trim()}>
-        {/* // className={value && (`string` == typeof o ? o : o.value) == (`string` == typeof value ? value : value.value) ? `selected` : ``}> */}
+        as={`--select-option-item flex aic minW:max-content --no-shrink ${selected ? `--selected` : ``} ${active ? `--active` : ``} ${isDisabled ? `--disabled` : ``} ${hasSubOptions ? `--has-sub-options` : ``} rel`.trim()}>
             <Flex as={`--option-item-meta --aic ${hasSubOptions ? `--is-parent` : ``}`}>
-                {hasSubOptions ? <Box
-                    role="button"
+                {hasSubOptions ? <button
+                    type="button"
                     aria-label={expanded || forceExpanded ? "Collapse" : "Expand"}
                     aria-disabled={forceExpanded ? "true" : undefined}
+                    disabled={forceExpanded}
                     tabIndex={forceExpanded ? -1 : 0}
                     onClick={(e) => {
                         e.stopPropagation();
@@ -73,18 +86,18 @@ const OptionItem = ({
                     }}
                     className={`--subtree-toggle --toggle-${expanded || forceExpanded ? `open` : `closed`}`.trim()}>
                     {expanded || forceExpanded ? SVGIcons.chevronBottom : SVGIcons.chevronRight}
-                </Box> : null}
+                </button> : null}
                 {renderedOption ?? <>
-                    { o.icon && <Icon name={o.icon} as={`--select-option-icon --icon-${o.value}`} color={o.iconColor} /> }
+                    { o.icon && (typeof o.icon === "string"
+                        ? <Icon name={o.icon} as={`--select-option-icon --icon-${o.value}`} color={o.iconColor} />
+                        : <Box as={`--select-option-icon --icon-${o.value} flex aic jcc`}>{o.icon}</Box>) }
                     <Text suppressHydrationWarning>{`string` == typeof o ? o : o.label}</Text>
                 </>}
             </Flex>
             <Flex aic jcc as={`--select-option-check ${selected ? `` : `dim-0`}`}>
                 {check}
             </Flex>
-            {/* { o.icon && <Icon name={o.icon} as={`--select-option-icon --icon-${o.value}`} color={o.iconColor || undefined} /> }
-            <Text suppressHydrationWarning>{`string` == typeof o ? o : o.label}</Text> */}
-        </Button>
+        </Box>
 }
 
 OptionItem.displayName = `Zuz.SelectOption`

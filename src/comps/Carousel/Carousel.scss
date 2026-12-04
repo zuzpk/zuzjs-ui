@@ -100,6 +100,32 @@
         }
     }
 
+    &.--effect-slide {
+        .--carousel-item-wrapper {
+            transform: translateX(calc(var(--offset) * var(--carousel-spacing)));
+            opacity: calc(1 - (var(--abs-offset) * 0.25));
+        }
+    }
+
+    &.--effect-fade {
+        .--carousel-item-wrapper {
+            transform: none;
+            opacity: 0;
+            &.--is-active {
+                opacity: 1;
+            }
+        }
+    }
+
+    &.--effect-stack {
+        .--carousel-item-wrapper {
+            transform:
+                translateY(calc(var(--abs-offset) * 12px))
+                scale(calc(1 - (var(--abs-offset) * var(--carousel-scale-step))));
+            opacity: calc(1 - (var(--abs-offset) * 0.25));
+        }
+    }
+
     &.--effect-coverflow {
         .--carousel-item-wrapper {
             // Addition of brightness/blur for depth

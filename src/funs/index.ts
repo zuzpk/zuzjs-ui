@@ -1,31 +1,48 @@
 import { cssProps } from "../builder/stylesheet";
-import { dynamic, Skeleton, type ZuzStyleString } from "../types";
-import pkgJson from "../../package.json"
+import { dynamic, Skeleton } from "../types";
+export * from "./jit";
 export * from "./scroll-scenes";
 
-export const PACKAGE_NAME = pkgJson.name
+export const PACKAGE_NAME = "@zuzjs/ui";
+
+// Valid HTML/SVG attributes whose names overlap with cssProps keys
+const NATIVE_DOM_ATTRS = new Set([
+    "width",
+    "height",
+    "color",
+    "content",
+    "align",
+    "direction",
+    "x",
+    "y",
+    "r",
+    "fill",
+]);
 
 export const cleanProps = <T extends dynamic>( 
     props: T, 
     withProps: string[] = [] 
 ) : T => {
 
-    let _extras = [ `as`, ...withProps ]
-    let _props = { ...props }
+    const _extras = [ `as`, ...withProps ];
+    const _props = { ...props };
     
-    Object.keys(_props).map(k => {
-        if(k in cssProps){
-            delete _props[k]
+    for (const k of Object.keys(_props)) {
+        if (k in cssProps && !NATIVE_DOM_ATTRS.has(k)) {
+            delete _props[k];
         }
-    });
+    }
 
-    if ( `skeleton` in _extras && (_extras.skeleton as Skeleton).enabled == true ){
-        delete _props[`children`]
+    const skeletonProp = (_props as { skeleton?: Skeleton }).skeleton;
+    if (skeletonProp && typeof skeletonProp === "object" && skeletonProp.enabled === true) {
+        delete _props[`children`];
     }
     
-    _extras.map(x => x in _props && delete _props[x])
+    for (const x of _extras) {
+        if (x in _props) delete _props[x];
+    }
 
-    return _props
+    return _props;
 
 }
 

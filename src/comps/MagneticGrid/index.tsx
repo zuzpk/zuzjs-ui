@@ -1,3 +1,4 @@
+"use client";
 import React, { CSSProperties, useCallback, useEffect, useMemo, useRef } from "react";
 import { Box, BoxProps, useBase } from "../..";
 
@@ -27,8 +28,8 @@ const BASE_DRIFT = 18;
 const MagneticGrid = (props: MagneticGridProps) => {
     
     const {
-        rows = 18,
-        cols = 28,
+        rows: rawRows = 18,
+        cols: rawCols = 28,
         cellSize = 18,
         gap = 6,
         radius = 180,
@@ -44,25 +45,52 @@ const MagneticGrid = (props: MagneticGridProps) => {
         ...pops
     } = props
 
+    const rows = Math.max(1, Math.floor(rawRows));
+    const cols = Math.max(1, Math.floor(rawCols));
+
     const {
         className,
         style,
         rest
     } = useBase(pops, undefined)
 
-    const gridWidth = cols * cellSize + (cols - 1) * gap;
-    const gridHeight = rows * cellSize + (rows - 1) * gap;
+    const {
+        ref: externalRef,
+        onMouseMove: externalOnMouseMove,
+        onMouseLeave: externalOnMouseLeave,
+        onTouchStart: externalOnTouchStart,
+        onTouchMove: externalOnTouchMove,
+        onTouchEnd: externalOnTouchEnd,
+        onTouchCancel: externalOnTouchCancel,
+        ...restProps
+    } = rest as BoxProps;
+
+    const gridWidth = Math.max(1, cols * cellSize + (cols - 1) * gap);
+    const gridHeight = Math.max(1, rows * cellSize + (rows - 1) * gap);
 
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const cellRefs = useRef<(HTMLDivElement | null)[]>([]);
     const pointerRef = useRef({ x: -9999, y: -9999, active: false });
+    const rectRef = useRef<DOMRect | null>(null);
+    const needsResetRef = useRef(false);
     const rafRef = useRef(0);
+    const tickRef = useRef<(() => void) | null>(null);
+
+    const setComposedRef = useCallback((node: HTMLDivElement | null) => {
+        wrapperRef.current = node;
+        if (!externalRef) return;
+        if (typeof externalRef === "function") {
+            externalRef(node);
+        } else {
+            (externalRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
+        }
+    }, [externalRef]);
 
     // Stable cell index list
     const cells = useMemo(() => {
         const arr = [];
         for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) arr.push({ r, c, i: r * cols + c });
+            for (let c = 0; c < cols; c++) arr.push({ r, c, i: r * cols + c });
         }
         return arr;
     }, [rows, cols]);
@@ -70,97 +98,190 @@ const MagneticGrid = (props: MagneticGridProps) => {
     // Falloff function: returns 0..1 where 1 = at center, 0 = beyond radius
     const easeFn = useCallback(
         (d: number) => {
-        const t = Math.max(0, 1 - d / radius);
-        if (falloff === "linear") return t;
-        if (falloff === "exponential") return t * t * t;
-        // smooth (smoothstep)
-        return t * t * (3 - 2 * t);
+            if (radius <= 0) return 0;
+            const t = Math.max(0, 1 - d / radius);
+            if (falloff === "linear") return t;
+            if (falloff === "exponential") return t * t * t;
+            // smooth (smoothstep)
+            return t * t * (3 - 2 * t);
         },
         [radius, falloff]
     );
 
-    // Animation loop
+    const startLoop = useCallback(() => {
+        if (typeof window === "undefined") return;
+        if (rafRef.current === 0 && tickRef.current) {
+            rafRef.current = requestAnimationFrame(tickRef.current);
+        }
+    }, []);
+
+    // Animation loop (runs only while pointer is active or settling back to rest)
     useEffect(() => {
         const wrapper = wrapperRef.current;
-        if (!wrapper) return;
+        if (!wrapper || typeof window === "undefined") return;
 
-      const stride = cellSize + gap;
-
-        const tick = () => {
-        const rect = wrapper.getBoundingClientRect();
-        const { x: px, y: py, active } = pointerRef.current;
-        const cx = px - rect.left;
-        const cy = py - rect.top;
-        const scaleX = rect.width > 0 ? rect.width / gridWidth : 1;
-        const scaleY = rect.height > 0 ? rect.height / gridHeight : 1;
-        const visualScale = Math.min(scaleX, scaleY);
-
-        for (let idx = 0; idx < cellRefs.current.length; idx++) {
-          const el = cellRefs.current[idx];
-          if (!el) continue;
-          const r = Math.floor(idx / cols);
-          const c = idx % cols;
-
-          // Each cell's center in the virtual grid coordinate space.
-          const ex = c * stride + cellSize / 2;
-          const ey = r * stride + cellSize / 2;
-
-          let strength = 0;
-          let dx = 0;
-          let dy = 0;
-          if (active) {
-            dx = cx / scaleX - ex;
-            dy = cy / scaleY - ey;
-            const dist = Math.hypot(dx, dy);
-            strength = easeFn(dist);
-          }
-
-          const scale = 1 + (maxScale - 1) * strength;
-          const lift = maxLift * strength * visualScale;
-          // Rotate based on angle to cursor (creates "flow" pattern)
-          const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-          const rot = (angle * strength * maxRotate) / 90;
-          // Magnetic drift: pull toward cursor
-          const drift = magnetic ? strength * BASE_DRIFT * visualScale : 0;
-          const tx = (dx === 0 ? 0 : (dx / Math.max(1, Math.hypot(dx, dy)))) * drift;
-          const ty = (dy === 0 ? 0 : (dy / Math.max(1, Math.hypot(dx, dy)))) * drift;
-
-          el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(
-            2
-          )}px, ${lift.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
-          el.style.setProperty("--k-strength", strength.toFixed(3));
+        const updateRect = () => {
+            if (wrapperRef.current) {
+                rectRef.current = wrapperRef.current.getBoundingClientRect();
             }
-
-        rafRef.current = requestAnimationFrame(tick);
         };
 
-        rafRef.current = requestAnimationFrame(tick);
-        return () => cancelAnimationFrame(rafRef.current);
-    }, [cols, cellSize, gap, easeFn, maxScale, maxRotate, maxLift, magnetic, gridWidth, gridHeight]);
+        updateRect();
+        window.addEventListener("resize", updateRect, { passive: true });
+        window.addEventListener("scroll", updateRect, { passive: true, capture: true });
+
+        let ro: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== "undefined") {
+            ro = new ResizeObserver(updateRect);
+            ro.observe(wrapper);
+        }
+
+        const stride = cellSize + gap;
+
+        const tick = () => {
+            rafRef.current = 0;
+            const currentWrapper = wrapperRef.current;
+            if (!currentWrapper) return;
+            const rect = rectRef.current ?? currentWrapper.getBoundingClientRect();
+            rectRef.current = rect;
+            const { x: px, y: py, active } = pointerRef.current;
+
+            if (!active && !needsResetRef.current) {
+                return;
+            }
+
+            const cx = px - rect.left;
+            const cy = py - rect.top;
+            const scaleX = rect.width > 0 ? rect.width / gridWidth : 1;
+            const scaleY = rect.height > 0 ? rect.height / gridHeight : 1;
+            const visualScale = Math.min(scaleX, scaleY);
+
+            const totalCells = rows * cols;
+            for (let idx = 0; idx < totalCells; idx++) {
+                const el = cellRefs.current[idx];
+                if (!el) continue;
+
+                if (!active) {
+                    el.style.transform = `translate3d(0.00px, 0.00px, 0.00px) rotate(0.00deg) scale(1.000)`;
+                    el.style.setProperty("--k-strength", "0.000");
+                    continue;
+                }
+
+                const r = Math.floor(idx / cols);
+                const c = idx % cols;
+
+                // Each cell's center in the virtual grid coordinate space.
+                const ex = c * stride + cellSize / 2;
+                const ey = r * stride + cellSize / 2;
+
+                const dx = cx / scaleX - ex;
+                const dy = cy / scaleY - ey;
+                const dist = Math.hypot(dx, dy);
+                const strength = easeFn(dist);
+
+                const scale = 1 + (maxScale - 1) * strength;
+                const lift = maxLift * strength * visualScale;
+                // Rotate based on angle to cursor (creates "flow" pattern)
+                const angle = Math.atan2(dy, dx) * (180 / Math.PI);
+                const rot = (angle * strength * maxRotate) / 90;
+                // Magnetic drift: pull toward cursor
+                const drift = magnetic ? strength * BASE_DRIFT * visualScale : 0;
+                const tx = (dx === 0 ? 0 : (dx / Math.max(1, dist))) * drift;
+                const ty = (dy === 0 ? 0 : (dy / Math.max(1, dist))) * drift;
+
+                el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(
+                    2
+                )}px, ${lift.toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${scale.toFixed(3)})`;
+                el.style.setProperty("--k-strength", strength.toFixed(3));
+            }
+
+            if (active) {
+                needsResetRef.current = true;
+                rafRef.current = requestAnimationFrame(tick);
+            } else {
+                needsResetRef.current = false;
+            }
+        };
+
+        tickRef.current = tick;
+        if (pointerRef.current.active || needsResetRef.current) {
+            rafRef.current = requestAnimationFrame(tick);
+        }
+
+        return () => {
+            if (rafRef.current) {
+                cancelAnimationFrame(rafRef.current);
+                rafRef.current = 0;
+            }
+            tickRef.current = null;
+            window.removeEventListener("resize", updateRect);
+            window.removeEventListener("scroll", updateRect, true);
+            ro?.disconnect();
+        };
+    }, [rows, cols, cellSize, gap, easeFn, maxScale, maxRotate, maxLift, magnetic, gridWidth, gridHeight]);
 
     // Pointer handlers
-    const handleMove = useCallback((e: React.MouseEvent<HTMLDivElement> | React.TouchEvent) => {
-        const point = 'touches' in e ? (e as React.TouchEvent).touches[0] : (e as React.MouseEvent<HTMLDivElement>);
+    const updatePointer = useCallback((e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>) => {
+        const point = "touches" in e ? e.touches[0] : e;
+        if (!point) return;
         pointerRef.current.x = point.clientX;
         pointerRef.current.y = point.clientY;
         pointerRef.current.active = true;
-    }, []);
+        needsResetRef.current = true;
+        startLoop();
+    }, [startLoop]);
 
-    const handleLeave = useCallback(() => {
+    const resetPointer = useCallback(() => {
         pointerRef.current.active = false;
         pointerRef.current.x = -9999;
         pointerRef.current.y = -9999;
-    }, []);
+        if (needsResetRef.current) {
+            startLoop();
+        }
+    }, [startLoop]);
+
+    const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+        updatePointer(e);
+        externalOnMouseMove?.(e);
+    }, [updatePointer, externalOnMouseMove]);
+
+    const handleMouseLeave = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+        resetPointer();
+        externalOnMouseLeave?.(e);
+    }, [resetPointer, externalOnMouseLeave]);
+
+    const handleTouchStart = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+        updatePointer(e);
+        externalOnTouchStart?.(e);
+    }, [updatePointer, externalOnTouchStart]);
+
+    const handleTouchMove = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+        updatePointer(e);
+        externalOnTouchMove?.(e);
+    }, [updatePointer, externalOnTouchMove]);
+
+    const handleTouchEnd = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+        resetPointer();
+        externalOnTouchEnd?.(e);
+    }, [resetPointer, externalOnTouchEnd]);
+
+    const handleTouchCancel = useCallback((e: React.TouchEvent<HTMLDivElement>) => {
+        resetPointer();
+        externalOnTouchCancel?.(e);
+    }, [resetPointer, externalOnTouchCancel]);
 
     // ASCII charset for ASCII mode
     const asciiChars = useMemo(() => "·•◦○◉●◆◈■", []);
 
     return <Box
-      ref={wrapperRef}
-      onMouseMove={handleMove}
-      onMouseLeave={handleLeave}
-      onTouchMove={handleMove}
-      onTouchEnd={handleLeave}
+      {...restProps}
+      ref={setComposedRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={handleMouseLeave}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      onTouchCancel={handleTouchCancel}
       className={className}
       style={{
         position: "relative",
@@ -172,7 +293,6 @@ const MagneticGrid = (props: MagneticGridProps) => {
         userSelect: "none",
         ...style,
       }}
-      {...rest as BoxProps}
     >
       {cells.map(({ r, c, i }) => (
         <Cell

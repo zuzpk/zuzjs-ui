@@ -8,6 +8,7 @@ body{
 }
 
 .--fieldset{
+    position: relative;
     border: var(--fieldset-border);
     padding: 15px;
     display: flex;
@@ -20,7 +21,7 @@ body{
         &.--top-center{
             top: -0.75lh;
             left: 50%;
-            translate-x: -50%;
+            transform: translateX(-50%);
         }
         &.--top-end{
             top: -0.75lh;
@@ -33,7 +34,7 @@ body{
         &.--bottom-center{
             bottom: -0.75lh;
             left: 50%;
-            translate-x: -50%;
+            transform: translateX(-50%);
         }
         &.--bottom-end{
             bottom: -0.75lh;

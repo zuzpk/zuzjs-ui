@@ -1,6 +1,6 @@
 import { cssShortKeys, dynamic } from "../types";
 
-export const cssProps : dynamic = {  
+export const cssProps = {  
             
     "alignContent": "align-content",
     "alignItems": "align-items",
@@ -106,7 +106,6 @@ export const cssProps : dynamic = {
     "counterIncrement": "counter-increment",
     "counterReset": "counter-reset",
     "cursor": "cursor",
-    "pointer": "pointer",
     "direction": "direction",
     "display": "display",
     "emptyCells": "empty-cells",
@@ -131,7 +130,6 @@ export const cssProps : dynamic = {
     "fontStretch": "font-stretch",
     "fontStyle": "font-style",
     "fontVariant": "font-variant",
-    "bold": "bold",
     "fontWeight": "font-weight",
     "b": "font-weight",
     "gap" : "gap",
@@ -260,7 +258,6 @@ export const cssProps : dynamic = {
     "top": "top",
     
     "transform": "transform",
-    "transform(2D)": "transform(2D)",
     "transformOrigin": "transform-origin",
     "origin": "transform-origin",
     "transformStyle": "transform-style",
@@ -277,7 +274,7 @@ export const cssProps : dynamic = {
     "whiteSpace": "white-space",
     "wordBreak": "word-break",
     "wordSpacing": "word-spacing",
-    "textWrap": "textWrap",
+    "textWrap": "text-wrap",
     "wordWrap": "word-wrap",
     "writingMode": "writing-mode",
     "zIndex": "z-index",
@@ -303,7 +300,7 @@ export const cssProps : dynamic = {
     "rotateX": "rotate: 1 0 0 __VALUE__;",
     "rotateY": "rotate: 0 1 0 __VALUE__;",
     "rotateZ": "rotate: 0 0 1 __VALUE__;",
-    "rotate3d": "rotate: 1 1 1 __VALUE__;",
+    "rotate3d": "rotate: __X__ __Y__ __Z__ __A__;",
     "scale": "scale: __VALUE__;",
     "view": "perspective: __VALUE__;",
     "anim": "transition: all __VALUE__ __CURVE__ __DELAY__;",
@@ -314,9 +311,9 @@ export const cssProps : dynamic = {
     "extend": "@extend __VALUE__;",
     "keyframes": "animation: __NAME__ __DURATION__ __CURVE__ __ITERATIONS__;",
     "play": "animation: __NAME__ __DURATION__ __CURVE__ __ITERATIONS__;",
-}
+} as const satisfies Record<string, string>;
 
-export const cssDirect : dynamic = {
+export const cssDirect = {
     "content": "content:'';",
     "bold": "font-weight: bold;",
     "grid": "display:grid;",
@@ -403,7 +400,7 @@ export const cssDirect : dynamic = {
     "backdrop-blur-xl": "backdrop-filter: blur(16px);",
     "backdrop-blur-xxl": "backdrop-filter: blur(24px);",
     "backdrop-blur-2xl": "backdrop-filter: blur(24px);",
-}
+} as const satisfies Record<string, string>;
 
 export const cssPropsWithColor = [
     // Regular CSS keys

@@ -60,10 +60,10 @@ body{
 
 .--time-picker-chooser {
 
-    z-index: 9999999999;
+    z-index: var(--max-z-index);
     background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--border-primary);
+    box-shadow: var(--zuz-shadow);
     min-width: 280px;
     max-width: 400px;
     @each $size in variables.$sizes {
@@ -93,16 +93,16 @@ body{
         }
         
         &::-webkit-scrollbar-track {
-            background: var(--surface-dim);
+            background: var(--muted);
             border-radius: 3px;
         }
         
         &::-webkit-scrollbar-thumb {
-            background: var(--border-strong);
+            background: var(--border-primary);
             border-radius: 3px;
             
             &:hover {
-                background: var(--text-dim);
+                background: var(--text-secondary);
             }
         }
     }

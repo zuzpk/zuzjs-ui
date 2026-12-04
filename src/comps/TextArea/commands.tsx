@@ -1,3 +1,4 @@
+"use client";
 import { FC } from "react";
 import Box from "../Box";
 import { Command } from "@zuzjs/hooks";
@@ -7,11 +8,18 @@ import Text from "../Text";
 import { TRANSITIONS } from "../../types";
 
 const CommandItem : FC<{
-    meta: Command
-}> = ({ meta }) => {
+    meta: Command,
+    onSelect: (value: string) => void
+}> = ({ meta, onSelect }) => {
     return <Button 
+        type="button"
+        onClick={() => {
+            if (typeof meta.action === "function") {
+                meta.action({ onSelect });
+            }
+            onSelect(meta.value ?? meta.label);
+        }}
         as={`flex aic --command-item`}>
-        {/* onClick={() => meta.action?.()}> */}
         {meta.icon && <Icon name={meta.icon} as={`--command-icon`} />}
         <Text>{meta.label}</Text>
     </Button>
@@ -35,7 +43,13 @@ const CommandBox : FC<{
         style={{
             ...position
         }}>
-        {commands.map(c => <CommandItem key={`cmd-${c.label.replace(/\s+/, '-')}`} meta={c} />)}
+        {commands.map((c, index) => (
+            <CommandItem
+                key={`cmd-${index}-${c.label.replace(/\s+/g, '-')}`}
+                meta={c}
+                onSelect={onSelect}
+            />
+        ))}
     </Box>
 
 }

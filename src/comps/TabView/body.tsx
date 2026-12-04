@@ -1,4 +1,4 @@
-"use client"
+"use client";
 import { CSSProperties, useEffect, useMemo, useRef } from 'react';
 import Box from '../Box';
 import { TabBodyProps } from './types';
@@ -22,6 +22,7 @@ const TabBody = ({
 
         const updateHeight = () => onHeightChange(index, Math.ceil(element.getBoundingClientRect().height));
         updateHeight();
+        if (typeof ResizeObserver === 'undefined') return;
         const observer = new ResizeObserver(updateHeight);
         observer.observe(element);
         return () => observer.disconnect();
@@ -43,6 +44,7 @@ const TabBody = ({
                 gridArea: '1 / 1 / 2 / 2',
                 opacity: isActive ? 1 : 0,
                 visibility: isActive ? 'visible' : 'hidden',
+                pointerEvents: isActive ? 'auto' : 'none',
                 transition: `opacity ${speed}s ease-in-out`,
                 zIndex: isActive ? 1 : 0
             };
@@ -52,6 +54,8 @@ const TabBody = ({
                 ...base,
                 gridArea: '1 / 1 / 2 / 2',
                 opacity: isActive ? 1 : 0,
+                visibility: isActive ? 'visible' : 'hidden',
+                pointerEvents: isActive ? 'auto' : 'none',
                 transform: `scale(${isActive ? 1 : 0.95})`,
                 transition: `all ${speed}s cubic-bezier(0.34, 1.56, 0.64, 1)`,
                 zIndex: isActive ? 1 : 0
@@ -63,6 +67,9 @@ const TabBody = ({
 
     return <Box
         ref={body}
+        role="tabpanel"
+        aria-hidden={!isActive}
+        inert={!isActive || undefined}
         style={{
             ...(animationStyle as CSSProperties)
         }} className="--content">

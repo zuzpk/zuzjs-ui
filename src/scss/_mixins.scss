@@ -4,9 +4,7 @@
 
 @mixin ensure-flex($selector) {
     #{$selector} {
-      @if not (display: flex) {
         display: flex;
-      }
     }
 }
 

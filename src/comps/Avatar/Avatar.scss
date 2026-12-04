@@ -25,10 +25,16 @@ body{
     }
     
     &.--square{
-        corner-shape: squircle !important;    
-        border-radius: calc(var(--avatar-size) * 2);
+        border-radius: var(--avatar-square-radius, 22%);
         img{
+            border-radius: var(--avatar-square-radius, 22%);
+        }
+        @supports (corner-shape: squircle) {
+            corner-shape: squircle !important;    
             border-radius: calc(var(--avatar-size) * 2);
+            img{
+                border-radius: calc(var(--avatar-size) * 2);
+            }
         }
     }
 

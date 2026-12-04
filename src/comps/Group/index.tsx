@@ -1,3 +1,5 @@
+"use client";
+
 import { addPropsToChildren } from "@zuzjs/core/react";
 import { useDelayed } from "@zuzjs/hooks";
 import { forwardRef, Fragment, useMemo } from "react";
@@ -38,15 +40,16 @@ const Group = forwardRef<HTMLDivElement, GroupProps>((props, ref) => {
         when,
         fxDelay, 
         fxStep, 
-        classToIgnore, 
+        classToIgnore,
+        className,
         ...rest 
     } = props
     const theme = useTheme(true)
     const _when = useDelayed()
     
     const _fx = fx || theme?.group?.fx
-    const _fxDelay = fxDelay || theme?.group?.fxDelay
-    const _fxStep = fxStep || theme?.group?.fxStep
+    const _fxDelay = fxDelay ?? theme?.group?.fxDelay
+    const _fxStep = fxStep ?? theme?.group?.fxStep
     const _classToIgnore = classToIgnore || theme?.group?.classToIgnore || `-fx`
 
     const Children = useMemo(() => {
@@ -60,9 +63,8 @@ const Group = forwardRef<HTMLDivElement, GroupProps>((props, ref) => {
                 const props = child.props || {};
                 const hasFxProp = 'fx' in props;
                 const hasTextFxProp = 'tfx' in props;
-                const className = props.as ? Array.isArray(props.as) ? props.as.join(` `) : props.as : props.className || '';
-                // console.log(`--group`, props.as, props.className)
-                const hasIgnoreClass = typeof className === 'string' && className.includes(_classToIgnore);
+                const childClassName = props.as ? Array.isArray(props.as) ? props.as.join(` `) : props.as : props.className || '';
+                const hasIgnoreClass = typeof childClassName === 'string' && childClassName.includes(_classToIgnore);
                 return !hasIgnoreClass && (!hasFxProp || hasTextFxProp);
             },
             (index, element) => {
@@ -78,13 +80,13 @@ const Group = forwardRef<HTMLDivElement, GroupProps>((props, ref) => {
                 return { fx: {
                     ..._fx,
                     delay: groupDelay,
-                    when: when == undefined ? fx?.when || _when : when
+                    when: when ?? fx?.when ?? _when
                 } }
             }
         )
     }, [children, when, _when, _fx, _fxDelay, _fxStep, _classToIgnore, fx])
 
-    return <Box className={`--group`} ref={ref} {...rest}>
+    return <Box className={`--group ${className ?? ``}`.trim()} ref={ref} {...rest}>
         {Children}
     </Box>
 

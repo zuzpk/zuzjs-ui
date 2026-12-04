@@ -77,10 +77,18 @@ body{
 
     }
 
-    &.--fixed{
+    &.--default{
         .--tabview-head{
             .--segment-item{
                 max-width: fit-content !important;
+            }
+        }
+    }
+
+    &.--fixed{
+        .--tabview-head{
+            .--segment-item{
+                flex: 1 1 0%;
             }
         }
     }

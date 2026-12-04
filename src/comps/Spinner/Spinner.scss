@@ -4,8 +4,10 @@ body{
 }
 
 [color-scheme="dark"] {
-    --spinner-primary: #f6f6f6;
-    --spinner-secondary: #d5d5d5;
+    body {
+        --spinner-primary: #f6f6f6;
+        --spinner-secondary: #d5d5d5;
+    }
 }
 
 .--spinner {
@@ -140,6 +142,12 @@ body{
             --spinner-gap: 6px;
             --spinner-wave-width: 8px;
             --spinner-wave-height: 30px;
+        }
+        &.--xxl{
+            --spinner-radius: 6px;
+            --spinner-gap: 8px;
+            --spinner-wave-width: 10px;
+            --spinner-wave-height: 36px;
         }
 
         .--bar{

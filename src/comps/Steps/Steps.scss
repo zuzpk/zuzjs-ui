@@ -1,4 +1,14 @@
+@use "sass:map";
 @use "../../scss/variables";
+
+$step-sizes: (
+    xs: 24px,
+    sm: 30px,
+    md: 36px,
+    lg: 44px,
+    xl: 52px,
+    xxl: 60px,
+);
 
 body {
     --step: var(--surface);
@@ -7,6 +17,7 @@ body {
     --step-border-style: solid;
     --step-line-height: 2px;
     --step-gap: 15px;
+    --step-error-color: var(--red-500, #e53935);
 }
 
 .--stepper {
@@ -15,9 +26,25 @@ body {
     gap: var(--step-gap);
 
     @each $size in variables.$sizes {
+        $fallback-size: map.get($step-sizes, $size);
+        @if not $fallback-size {
+            $fallback-size: 40px;
+        }
         &.--#{$size}{
-            --step-size: 40px;
+            --step-size: var(--step-size-#{$size}, #{$fallback-size});
             --step-label-size: var(--text-#{$size});
+        }
+    }
+
+    &.--steps-vertical {
+        align-items: stretch;
+        .--step-item {
+            flex: none;
+        }
+        .--step-line {
+            width: var(--step-line-height);
+            min-height: 24px;
+            height: auto;
         }
     }
 
@@ -25,8 +52,29 @@ body {
 
         opacity: 0.5;
 
-        &.--current{
+        &.--current,
+        &.--completed{
             opacity: 1;
+        }
+
+        &.--clickable{
+            cursor: pointer;
+        }
+
+        &.--disabled{
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+
+        &.--error{
+            opacity: 1;
+            .--step{
+                border-color: var(--step-error-color);
+                color: var(--step-error-color);
+            }
+            .--step-label{
+                color: var(--step-error-color);
+            }
         }
 
         &:not(:last-child){
@@ -37,14 +85,19 @@ body {
             width: var(--step-size);
             border: var(--step-border-width) var(--step-border-color) var(--step-border-style);
             border-radius: 50%;
-            background: var(--step);
+            background: var(--step, rgb(from var(--step-border-color) r g b / 0.1));
             aspect-ratio: 1/1;
             overflow: hidden;
-            background: rgb(from var(--step-border-color) r g b / 0.1);
+            flex-shrink: 0;
         }
 
         .--step-label {
             font-size: var(--step-label-size);
+        }
+
+        .--step-description {
+            font-size: calc(var(--step-label-size) * 0.85);
+            opacity: 0.75;
         }
 
         .--step-line {

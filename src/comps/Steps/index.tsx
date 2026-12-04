@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+"use client";
+import { KeyboardEvent, useId } from "react";
 import { Variant } from "../../types";
 import { StepsProps } from "./types";
 import { useBase } from "../../hooks";
@@ -19,27 +20,66 @@ const Steps = ({
         showNumber = true,
         clickable = false,
         onChange,
-        ...rest
+        ...pops
     } = props
 
-    const [activeIndex, setActiveIndex] = useState(current)
-
-    const { className } = useBase(rest)
+    const { className, style, rest } = useBase(pops)
     const _id = useId()
+    const isVertical = direction === 'vertical'
 
-    return <Flex aic
-        as={`--stepper --${variant}`}>
+    return <Flex
+        role="list"
+        {...rest as any}
+        ref={ref}
+        aic={!isVertical}
+        cols={isVertical}
+        style={style}
+        as={`--stepper --${variant} --steps-${direction} ${className}`.trim()}>
 
         {steps.map((step, index) => {
+            const isCurrent = current === index
+            const isDisabled = step.disabled === true
+            const isError = step.error === true
+            const canClick = clickable && !isDisabled
+
+            const handleSelect = () => {
+                if (!canClick) return
+                onChange?.(index, step)
+            }
+
+            const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+                if (!canClick) return
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    onChange?.(index, step)
+                }
+            }
+
+            const indicator = step.completed
+                ? SVGIcons.check
+                : step.icon !== undefined && step.icon !== null
+                    ? step.icon
+                    : showNumber
+                        ? (step.index ?? index + 1)
+                        : null
+
             return <Flex 
+                role="listitem"
+                aria-current={isCurrent ? "step" : undefined}
+                aria-disabled={isDisabled || undefined}
+                tabIndex={canClick ? 0 : undefined}
+                onClick={canClick ? handleSelect : undefined}
+                onKeyDown={canClick ? handleKeyDown : undefined}
                 key={`step-${index}-${_id}`}
-                as={`--step-item ${step.completed ? `--completed` : ``} ${current == index ? ` --current` : ``}`}
+                as={`--step-item ${step.completed ? `--completed` : ``} ${isCurrent ? `--current` : ``} ${isError ? `--error` : ``} ${isDisabled ? `--disabled` : ``} ${canClick ? `--clickable` : ``}`.trim()}
                 aic gap={10}>
                     <Flex as={`--step --round`} aic jcc>
-                        {step.completed ? SVGIcons.check
-                            : index+1}
+                        {indicator}
                     </Flex>
-                    { step.label && <Text as={`--step-label`}>{step.label}</Text> }
+                    {(step.label || step.description) && <Flex cols as={`--step-content`}>
+                        { step.label && <Text as={`--step-label`}>{step.label}</Text> }
+                        { step.description && <Text as={`--step-description`}>{step.description}</Text> }
+                    </Flex>}
                     {steps[index+1] ? <Flex as={`--step-line`} /> : null}
             </Flex>
         })}

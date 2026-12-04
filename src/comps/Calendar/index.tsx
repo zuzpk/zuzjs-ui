@@ -172,14 +172,17 @@ const Calendar = forwardRef<HTMLInputElement, CalendarProps>((props, ref) => {
 
     return (
         <Flex
+            ref={ref as any}
             as={calendarRootClassName}
-            style={style}>
+            style={style}
+            {...(rest as any)}>
             {calendar.showQuickOptions && (
                 <Box as={`--calendar-quick-select flex cols flex:1`}>
                     {calendar.visibleQuickOptions.map((option) => {
                         const date = option.getDate();
                         return (
                             <Button 
+                                type="button"
                                 key={`--dtp-option-label-${option.label}`} 
                                 onClick={() => calendar.handleDateClick(date)}
                                 as={[
@@ -217,10 +220,14 @@ const Calendar = forwardRef<HTMLInputElement, CalendarProps>((props, ref) => {
                         <Text as={`flex:1 --calendar-cm bold`}>{format(calendar.visibleMonth, 'MMMM yyyy')}</Text>
                     )}
                     <Button 
+                        type="button"
+                        aria-label="Previous month"
                         disabled={calendar.disablePrevMonth}
                         onClick={calendar.gotoPrevMonth}
                         as={`--calendar-chevron`}>{SVGIcons.chevronUpOutline}</Button>
                     <Button 
+                        type="button"
+                        aria-label="Next month"
                         disabled={calendar.disableNextMonth}
                         onClick={calendar.gotoNextMonth}
                         as={`--calendar-chevron`}>{SVGIcons.chevronDownOutline}</Button>
@@ -234,7 +241,8 @@ const Calendar = forwardRef<HTMLInputElement, CalendarProps>((props, ref) => {
                         
                         return (
                             <Button 
-                                key={`--calendar-day-${idx}-${day.getFullYear()}-${day.getMonth()}-${day.getDay()}`}
+                                type="button"
+                                key={`--calendar-day-${idx}-${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`}
                                 disabled={dayProps.isDisabled}
                                 onClick={() => calendar.handleDateClick(day)}
                                 variant={variant || themeVariant || Variant.Small}

@@ -18,7 +18,13 @@ const DialogFooter : React.FC<{
     dialogID,
     variant
 }) => {
-    return <Flex aic as={`--footer rel ${actionPosition ? actionPosition == DIALOG_ACTION_POSITION.Center ? `--jcc` : `` : `--jce`}`.trim()}>
+    const positionClass = actionPosition === DIALOG_ACTION_POSITION.Left
+        ? `--jcs`
+        : actionPosition === DIALOG_ACTION_POSITION.Center
+            ? `--jcc`
+            : `--jce`;
+
+    return <Flex aic as={`--footer rel ${positionClass}`.trim()}>
         {action.map((a: DialogActionHandler, i: number) => <Button 
             key={`dialog-${dialogID}-action-${a.key || i}`}  
             variant={variant}
@@ -28,7 +34,6 @@ const DialogFooter : React.FC<{
                 if ( useForm === true && a.type === `submit` ) return;
                 if (a.handler) return a.handler();
                 if (a.onClick) return a.onClick();
-                console.log(`onClick Handler missing`)
             }}
             as={`--action`}>{a.label}</Button>)}
     </Flex>

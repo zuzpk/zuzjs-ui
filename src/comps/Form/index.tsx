@@ -1,10 +1,10 @@
 "use client"
 import { _, withPost } from "@zuzjs/core";
 import { addPropsToChildren } from "@zuzjs/core/react";
-import { Ref, startTransition, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { KeyboardEventHandler, Ref, startTransition, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import useBase from "../../hooks/useBase";
 import useToast from "../../hooks/useToast";
-import { dynamic, FormInputs } from "../../types";
+import { BoxProps, dynamic, FormInputs } from "../../types";
 import { FORMVALIDATION } from "../../types/enums";
 import Box from "../Box";
 import { ButtonHandler } from "../Button/types";
@@ -15,10 +15,45 @@ import { isSheetHandler } from "../Sheet";
 import { FormProvider, useFormActions, useFormIsDirty } from "./context";
 import { FormDataResult, FormHandler, FormProps, ValidationResult } from "./types";
 
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+const escapeSelectorValue = (value: string) => {
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+        return CSS.escape(value);
+    }
+    return value.replace(/["\\]/g, "\\$&");
+};
+
+const parseDateAtMidnight = (raw: unknown): Date | null => {
+    if (raw instanceof Date) {
+        if (isNaN(raw.getTime())) return null;
+        const d = new Date(raw.getTime());
+        d.setHours(0, 0, 0, 0);
+        return d;
+    }
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (ymd) {
+        const d = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
+        d.setHours(0, 0, 0, 0);
+        return isNaN(d.getTime()) ? null : d;
+    }
+    const d = new Date(trimmed);
+    if (isNaN(d.getTime())) return null;
+    d.setHours(0, 0, 0, 0);
+    return d;
+};
+
 const unflatten = (data: any) => {
     const result: any = {};
-    for (const key in data) {
+    if (!data || typeof data !== "object") return result;
+    for (const key of Object.keys(data)) {
         const keys = key.split(/[\[\]]+/).filter(Boolean);
+        if (keys.length === 0 || keys.some(part => FORBIDDEN_KEYS.has(part))) {
+            continue;
+        }
         keys.reduce((acc, part, i) => {
             if (i === keys.length - 1) {
                 acc[part] = data[key];
@@ -39,7 +74,7 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
         withData, beforeSubmit, onSubmit, onError, onSuccess, resetOnSuccess, ...pops 
     } = props;
 
-    const { className, style, rest } = useBase(pops);
+    const { className, style, rest } = useBase<"div">(pops);
     const [loading, setLoading] = useState(false);
     const innerRef = useRef<HTMLDivElement>(null);
     const toast = useToast();
@@ -48,6 +83,7 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
     const dialogDirty = useDialogDirty()
     const drawerDirty = useDrawerDirty()
     const submit = useRef<ButtonHandler>(null)
+    const submitCleanupsRef = useRef<(() => void)[]>([])
 
     const _nodes = useCallback((query: string) => 
         innerRef.current ? innerRef.current.querySelectorAll(query) : [], []);
@@ -69,7 +105,19 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
         return _pin.join('')
     }
 
-    const _getValFromNode = (el: any) => {
+    const _getValFromNode = useCallback((el: any, fieldName?: string) => {
+        const snapshotValues = actions?.getSnapshot()?.values;
+        if (fieldName && snapshotValues && Object.prototype.hasOwnProperty.call(snapshotValues, fieldName)) {
+            const ctxVal = snapshotValues[fieldName];
+            if (ctxVal !== undefined) {
+                if (typeof ctxVal === "object" && ctxVal !== null) {
+                    return ctxVal;
+                }
+                if (el.closest?.(".--date-picker")) {
+                    return ctxVal;
+                }
+            }
+        }
         if ( el.classList.contains('--otp') ){
             return _getPinValue(el)
         }
@@ -79,11 +127,14 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
         if ( el.classList.contains('--checkbox') || el.getAttribute("type") === `checkbox` ){
             return el.checked
         }
+        if ( el.getAttribute("type") === `radio` ){
+            return el.checked ? el.value : ``
+        }
         return el.value
-    }
+    }, [actions]);
 
-    // Validation logic (keeping your robust implementation)
-    const _validate = useCallback((el: any): boolean => {
+    // Validation logic
+    const _validate = useCallback((el: any): { valid: boolean; error?: string } => {
 
         const { 
             name : fieldName, 
@@ -92,47 +143,50 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
         } = _getFields(el)
 
         // Resolve Value first
-        const val = _getValFromNode(el)
+        const val = _getValFromNode(el, fieldName)
 
         // Custom Schema Check (Priority)
-        if (schema && schema[fieldName] && actions?.getSnapshot()) {
-            const customResult = schema[fieldName](val, actions.getSnapshot().values);
+        if (schema && fieldName && schema[fieldName]) {
+            const allValues = actions?.getSnapshot()?.values ?? {};
+            const customResult = schema[fieldName](val, allValues);
             if (customResult === false || typeof customResult === "string") {
-                // If string returned, update context error
-                if (typeof customResult === "string") actions?.setFieldError(fieldName, customResult);
-                return false;
+                return {
+                    valid: false,
+                    error: typeof customResult === "string" ? customResult : undefined,
+                };
             }
         }
 
         // Native / FORMVALIDATION checks
-        // const required = el.required || el.getAttribute('data-required') === 'true';
-        
         if (required) {
-            if (el.type === 'checkbox' && !el.checked) return false;
-            if (el.classList.contains('--select') && (val === '-1' || !val)) return false;
-            if (!val || val === '') return false;
+            if ((el.type === 'checkbox' || el.classList.contains('--checkbox')) && !el.checked) return { valid: false };
+            if (el.type === 'radio' && !el.checked) return { valid: false };
+            if (el.classList.contains('--select') && (val === '-1' || !val)) return { valid: false };
+            if (val === undefined || val === null || val === '') return { valid: false };
+            if (typeof val === 'object' && 'start' in val && 'end' in val && (!val.start || !val.end)) return { valid: false };
         }
 
-        if (withAttr) {
+        if (withAttr && (required || (val !== "" && val !== null && val !== undefined))) {
             const normalizedWith = withAttr.includes('@') ? 
                 withAttr.split('@')[0] == `match` ? FORMVALIDATION.MatchField
                     : withAttr.split('@')[0] 
                         : withAttr;
             switch (normalizedWith.toUpperCase()) {
-                case FORMVALIDATION.IPV4: return _(val).isIPv4();
-                case FORMVALIDATION.IPV6: return _(val).isIPv6();
-                case FORMVALIDATION.Email: return _(val).isEmail();
-                case FORMVALIDATION.Uri: try { new URL(val); return true; } catch { return false; }
-                case FORMVALIDATION.MatchField:
-                    const [ __, field, condition ] = withAttr.split(`@`)
-                    const _el = innerRef.current?.querySelector<FormInputs>(`[name="${field.trim()}"]`)
-                    if ( !_el ) return false
+                case FORMVALIDATION.IPV4: return { valid: _(val).isIPv4() };
+                case FORMVALIDATION.IPV6: return { valid: _(val).isIPv6() };
+                case FORMVALIDATION.Email: return { valid: _(val).isEmail() };
+                case FORMVALIDATION.Uri: try { new URL(val); return { valid: true }; } catch { return { valid: false }; }
+                case FORMVALIDATION.MatchField: {
+                    const [ , field, condition ] = withAttr.split(`@`)
+                    if (!field || !field.trim()) return { valid: false }
+                    const _el = innerRef.current?.querySelector<FormInputs>(`[name="${escapeSelectorValue(field.trim())}"]`)
+                    if ( !_el ) return { valid: false }
 
                     switch( condition || `direct-match` ){
                         //Self should not empty
                         case "if-not-empty":
                             if (_el && !_(_el.value).isEmpty() && _el.value != el.value ){
-                                return false;
+                                return { valid: false };
                             }
                             break;
                         case "direct-match":
@@ -142,56 +196,60 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
                                 el.classList.contains(`--otp`) &&
                                 _getPinValue(_el) != _getPinValue(el)
                             ){
-                                return false
+                                return { valid: false }
                             }
                             else if ( _el && _el.value != el.value ){
-                                return false
+                                return { valid: false }
                             }
                             break;
                     }
                     break;
-                case FORMVALIDATION.MinDateToday:
+                }
+                case FORMVALIDATION.MinDateToday: {
                     const today = new Date();
-                    const inputDate = new Date(val);
                     today.setHours(0, 0, 0, 0);
-                    inputDate.setHours(0, 0, 0, 0);
-                    return inputDate >= today;
-                case FORMVALIDATION.MinDate:
-                    const minDate = new Date(withAttr.split('@')[1]);
-                    const inputMinDate = new Date(val);
-                    inputMinDate.setHours(0, 0, 0, 0);
-                    return inputMinDate >= minDate;
-                case FORMVALIDATION.MaxDate:
-                    const maxDate = new Date(withAttr.split('@')[1]);
-                    const inputMaxDate = new Date(val);
-                    inputMaxDate.setHours(0, 0, 0, 0);
-                    return inputMaxDate <= maxDate;
-                case FORMVALIDATION.GreaterThan:
+                    const inputDate = parseDateAtMidnight(val);
+                    return { valid: Boolean(inputDate && inputDate >= today) };
+                }
+                case FORMVALIDATION.MinDate: {
+                    const minDate = parseDateAtMidnight(withAttr.split('@')[1]);
+                    const inputMinDate = parseDateAtMidnight(val);
+                    return { valid: Boolean(minDate && inputMinDate && inputMinDate >= minDate) };
+                }
+                case FORMVALIDATION.MaxDate: {
+                    const maxDate = parseDateAtMidnight(withAttr.split('@')[1]);
+                    const inputMaxDate = parseDateAtMidnight(val);
+                    return { valid: Boolean(maxDate && inputMaxDate && inputMaxDate <= maxDate) };
+                }
+                case FORMVALIDATION.GreaterThan: {
                     const gtField = withAttr.split('@')[1];
-                    const gtEl = innerRef.current?.querySelector<FormInputs>(`[name="${gtField.trim()}"]`);
+                    if (!gtField || !gtField.trim()) return { valid: false };
+                    const gtEl = innerRef.current?.querySelector<FormInputs>(`[name="${escapeSelectorValue(gtField.trim())}"]`);
                     if (gtEl) {
                         const gtVal = +gtEl.value;
                         const numVal = +val;
                         if (isNaN(numVal) || isNaN(gtVal) || numVal <= gtVal) {
-                            return false;
+                            return { valid: false };
                         }
                     }
                     break;
+                }
                 
             }
         }
 
-        return true;
+        return { valid: true };
 
-    }, [schema, actions]);
+    }, [schema, actions, _getValFromNode]);
 
     const _buildFormData = useCallback(() : FormDataResult => {
 
         const data : ValidationResult = {}
         const flatPayload: dynamic = { ...(actions?.getSnapshot().values || {}) };
         const errorBatch: Record<string, string | null> = {};
+        const processedRadios = new Set<string>();
         let firstErrorEl: HTMLElement | null = null;
-        let _errorMsg: HTMLElement | string | null = null
+        let _errorMsg: string | null = null
 
         _nodes("[name]").forEach((el: any) => {
 
@@ -201,19 +259,34 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
                 with: withAttr 
             } = _getFields(el)
 
-            // const fieldName = el.name || el.getAttribute('name');
-            const isValid = required || withAttr ? _validate(el) : true;
-            const value = _getValFromNode(el)
+            if (!fieldName) return;
+
+            if (el.type === "radio") {
+                if (!el.checked) {
+                    const hasChecked = innerRef.current?.querySelector(
+                        `input[type="radio"][name="${escapeSelectorValue(fieldName)}"]:checked`
+                    );
+                    if (hasChecked || processedRadios.has(fieldName)) {
+                        return;
+                    }
+                }
+                processedRadios.add(fieldName);
+            }
+
+            const shouldValidate = Boolean(required || withAttr || schema?.[fieldName]);
+            const result = shouldValidate ? _validate(el) : { valid: true };
+            const isValid = result.valid;
+            const value = _getValFromNode(el, fieldName)
 
             data[fieldName] = { valid : isValid, value }
             flatPayload[fieldName] = value;
-            errorBatch[fieldName] = isValid ? null : (errors?.[fieldName] || "Invalid");
+            errorBatch[fieldName] = isValid ? null : (result.error || errors?.[fieldName] || "Invalid");
 
             if (!isValid) {
                 el.classList.add("--with-error");
                 if (!firstErrorEl) {
                     firstErrorEl = el;
-                    _errorMsg = errors?.[fieldName];
+                    _errorMsg = result.error || errors?.[fieldName] || null;
                 }
             } else {
                 el.classList.remove("--with-error");
@@ -247,7 +320,7 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
             payload: nestedPayload
         }
 
-    }, [actions, errors, schema, _nodes, _validate])
+    }, [actions, errors, schema, _nodes, _validate, _getValFromNode])
 
     const _onSubmit = useCallback((more: dynamic = {}) => {
         
@@ -258,39 +331,52 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
             return
         }
 
+        const mergedPayload = { ...withData, ...payload, ...(more && typeof more === "object" ? more : {}) };
+        beforeSubmit?.(mergedPayload, data);
+
         if (action) {
-            // console.log(payload, withData, { ...payload, ...withData })
             startTransition(async () => {
                 setLoading(true);
-                withPost(action, { ...withData, ...payload, ...more })
-                    .then((res: dynamic) => {
-                        setLoading(false);
-                        if (resetOnSuccess) actions?.reset();
-                        onSuccess?.(res, { ...withData, ...payload, ...more });
-                        if ( !onSuccess ) toast.success(res.message || `Redirecting...`)
-                    })
-                    .catch((err: any) => {
-                        setLoading(false);
-                        onError ? onError(err) : toast.error(err.message);
-                    });
+                try {
+                    const res: dynamic = await withPost(action, mergedPayload);
+                    setLoading(false);
+                    if (resetOnSuccess) actions?.reset();
+                    onSuccess?.(res, mergedPayload);
+                    if ( !onSuccess ) toast.success(res?.message || `Redirecting...`)
+                } catch (err: any) {
+                    setLoading(false);
+                    onError ? onError(err, data) : toast.error(err?.message || `Request failed`);
+                }
             });
         } else {
-            // console.log(data)
             onSubmit?.(payload, data);
         }
-    }, [_buildFormData, action, withData, onSuccess, onError, resetOnSuccess, onSubmit]);
+    }, [_buildFormData, action, withData, beforeSubmit, onSuccess, onError, resetOnSuccess, onSubmit, actions, toast]);
+
+    const onSubmitRef = useRef(_onSubmit);
+    onSubmitRef.current = _onSubmit;
+
+    const cleanupSubmitListeners = useCallback(() => {
+        submitCleanupsRef.current.forEach(cleanup => cleanup());
+        submitCleanupsRef.current = [];
+    }, []);
 
     const _init = useCallback(() => {
-        const _submit = _nodes(`[type=submit]`)
-        if ( !_submit || _submit.length == 0 ) {
-            console.warn(`You should add at least 1 button with type=\`SUBMIT\``)
+        cleanupSubmitListeners();
+        const buttons = _nodes(`[type=submit]`);
+        if ( !buttons || buttons.length === 0 ) {
+            return;
         }
-        else {
-            _submit.forEach(el => {
-                (el as HTMLButtonElement).addEventListener(`click`, _onSubmit)
-            })
-        }
-    }, [innerRef.current])
+        submitCleanupsRef.current = Array.from(buttons).map(el => {
+            const btn = el as HTMLButtonElement;
+            const handleClick = (e: Event) => {
+                e.preventDefault();
+                onSubmitRef.current();
+            };
+            btn.addEventListener(`click`, handleClick);
+            return () => btn.removeEventListener(`click`, handleClick);
+        });
+    }, [_nodes, cleanupSubmitListeners]);
 
     const buildChildren = useMemo(() => addPropsToChildren(
         children, 
@@ -298,42 +384,63 @@ const FormInternal = ({ ref, ...props }: FormProps & { ref?: Ref<FormHandler> })
         index => ({ ref: submit })
     ), [children])
 
-    const onSubmitRef = useRef(_onSubmit);
-
     useImperativeHandle(ref, () => ({
         setLoading: (m) => setLoading(m),
         submit: (more?: dynamic) => onSubmitRef.current(more),
         init: _init,
         hideError: () => toast.clearAll(),
         getFormData: _buildFormData
-    }), [_onSubmit, _init]);
+    }), [_init, _buildFormData, toast]);
 
     useEffect(() => {
-        onSubmitRef.current = _onSubmit;
-    }, [_onSubmit]);
+        _init();
+        return cleanupSubmitListeners;
+    }, [_init, cleanupSubmitListeners, children]);
+
+    const dialogDirtyRef = useRef(dialogDirty);
+    dialogDirtyRef.current = dialogDirty;
+    const drawerDirtyRef = useRef(drawerDirty);
+    drawerDirtyRef.current = drawerDirty;
 
     useEffect(() => {
-        const buttons = _nodes(`[type=submit]`);
-        const handlers = Array.from(buttons).map(el => {
-            const btn = el as HTMLButtonElement;
-            btn.addEventListener(`click`, _onSubmit);
-            return () => btn.removeEventListener(`click`, _onSubmit);
-        });
-
-        return () => handlers.forEach(cleanup => cleanup());
-    }, [_onSubmit, _nodes]);
+        dialogDirtyRef.current?.setDirty(isDirty);
+        drawerDirtyRef.current?.setDirty(isDirty);
+    }, [isDirty]);
 
     useEffect(() => {
-        dialogDirty?.setDirty(isDirty);
-        drawerDirty?.setDirty(isDirty);
         return () => {
-            dialogDirty?.setDirty(false);
-            drawerDirty?.setDirty(false);
+            dialogDirtyRef.current?.setDirty(false);
+            drawerDirtyRef.current?.setDirty(false);
         };
-    }, [isDirty, dialogDirty, drawerDirty])
+    }, []);
+
+    const { onKeyDown: restOnKeyDown, ...boxRest } = rest as typeof rest & {
+        onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
+    };
+
+    const handleFormKeyDown: KeyboardEventHandler<HTMLDivElement> = useCallback((e) => {
+        restOnKeyDown?.(e);
+        if (e.defaultPrevented || e.key !== "Enter") return;
+        const target = e.target as HTMLElement | null;
+        if (
+            target instanceof HTMLInputElement &&
+            !["button", "submit", "reset"].includes(target.type) &&
+            innerRef.current?.querySelector(`[type=submit]`)
+        ) {
+            e.preventDefault();
+            onSubmitRef.current();
+        }
+    }, [restOnKeyDown]);
+
+    const formNameClass = name ? `--form-${name.trim().replace(/\s+/g, "-")}` : "";
 
     return (
-        <Box ref={innerRef} style={style} className={`--form flex rel ${className}`}>
+        <Box
+            {...(boxRest as BoxProps)}
+            ref={innerRef}
+            style={style}
+            onKeyDown={handleFormKeyDown}
+            className={`--form ${formNameClass} flex rel ${className}`.trim()}>
             {!isSheetHandler(cover) && <Cover when={loading} spinner={spinner} {...cover} />}
             {buildChildren}
         </Box>

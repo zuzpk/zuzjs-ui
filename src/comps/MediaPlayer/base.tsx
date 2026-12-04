@@ -1,6 +1,6 @@
-"use client"
+"use client";
 import { useMediaPlayer } from "@zuzjs/hooks";
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useBase } from "../../hooks";
 import Box from "../Box";
 import SVGIcons from "../svgicons";
@@ -24,6 +24,7 @@ const MediaPlayerBase = ({
     const { 
         playlist = [], 
         mode = 'audio', 
+        autoPlay = false,
         defaultArtist = `Artist`,
         defaultTitle = `No Track`,
         defaultCover,
@@ -33,6 +34,27 @@ const MediaPlayerBase = ({
 
     const { className, style, rest } = useBase(pops);
     const player = useMediaPlayer(playlist, playlist[0] ?? undefined);
+
+    const onTrackChangeRef = useRef(onTrackChange);
+    onTrackChangeRef.current = onTrackChange;
+    const prevItemRef = useRef(player.state.currentItem);
+
+    useEffect(() => {
+        const current = player.state.currentItem;
+        if (current && current !== prevItemRef.current) {
+            prevItemRef.current = current;
+            onTrackChangeRef.current?.(current);
+        }
+    }, [player.state.currentItem]);
+
+    useEffect(() => {
+        if (autoPlay && player.state.currentItem) {
+            const el = player.mediaRef.current;
+            if (el && el.paused) {
+                el.play?.()?.catch?.(() => {});
+            }
+        }
+    }, [autoPlay, player.state.currentItem, player.mediaRef]);
 
     // Merge custom icons with defaults so we always have something to render
     const icons = useMemo(() => ({
@@ -49,12 +71,16 @@ const MediaPlayerBase = ({
     const value = useMemo(() => ({
         ...player,
         mode,
+        autoPlay,
+        defaultArtist,
+        defaultTitle,
+        defaultCover,
         icons
-    }), [player, icons]);
+    }), [player, mode, autoPlay, defaultArtist, defaultTitle, defaultCover, icons]);
 
 
     return <MediaPlayerContext.Provider value={value}>
-        <Box className={`--zuz-media-player ${className}`} style={style}>
+        <Box {...rest as any} ref={ref as any} className={`--zuz-media-player ${className}`.trim()} style={style}>
             {children}
         </Box>
     </MediaPlayerContext.Provider>

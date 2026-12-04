@@ -1,9 +1,11 @@
-import { MD5, uuid } from "@zuzjs/core";
+"use client";
+
+import { MD5 } from "@zuzjs/core";
 import { useSortable } from "@zuzjs/hooks";
-import { createElement, CSSProperties, forwardRef, Fragment, isValidElement, KeyboardEvent, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createElement, CSSProperties, forwardRef, Fragment, isValidElement, KeyboardEvent, KeyboardEventHandler, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getAnimationCurve } from "../../funs/css";
-import { useBase } from "../../hooks";
+import { useBase, useIsomorphicLayoutEffect } from "../../hooks";
 import { TRANSITION_CURVES, TRANSITIONS, Variant } from "../../types/enums";
 import { ListHandler, ListItemObject, ListProps } from "./types";
 
@@ -53,7 +55,8 @@ const getItemKey = (item: ListProps["items"][number], index: number) => {
     return `${String(item)}-${index}`;
 };
 
-const createItemKeys = (list: ListProps["items"]) => list.map(() => uuid(12));
+const createDeterministicKeys = (prefix: string, startIndex: number, count: number) =>
+    Array.from({ length: count }, (_, i) => `${prefix}-${startIndex + i}`);
 
 const captureListPositions = (root: HTMLElement | null, store: Map<string, DOMRect>) => {
     store.clear();
@@ -210,7 +213,7 @@ const SortableRow = (props: SortableRowProps) => {
         };
     }, [isDragging, onDragActive]);
 
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         if (!isDragging) {
             setGhostBox(null);
             return;
@@ -379,6 +382,7 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
         items,
         variant,
         direction,
+        separator,
         seperator,
         ol,
         virtual,
@@ -403,15 +407,24 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
         ...pops
     } = props;
 
+    const resolvedSeparator = separator ?? seperator;
+    const rawListId = useId();
+    const keyPrefix = useMemo(() => `li-${rawListId.replace(/:/g, "")}`, [rawListId]);
+    const keyCounterRef = useRef(items.length);
+
     const containerRef = useRef<HTMLUListElement | HTMLOListElement>(null);
-    const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const dropHighlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const draggingRef = useRef(false);
     const flipRectsRef = useRef<Map<string, DOMRect>>(new Map());
+    const [dragSyncTick, setDragSyncTick] = useState(0);
     const [sortedItems, setSortedItems] = useState(items);
-    const [itemKeys, setItemKeys] = useState(() => createItemKeys(items));
+    const sortedItemsRef = useRef(sortedItems);
+    sortedItemsRef.current = sortedItems;
+    const [itemKeys, setItemKeys] = useState(() => createDeterministicKeys(keyPrefix, 0, items.length));
     const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
     const [selectedIndex, setSelectedIndex] = useState<number | null>(keyboardNavigation ? defaultSelected : null);
+    const [scrollTop, setScrollTop] = useState(0);
+    const [measuredHeight, setMeasuredHeight] = useState(0);
     
     const {
         className,
@@ -428,15 +441,7 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
         if (draggingRef.current) return;
 
         // Bail out if this is a referentially-new-but-otherwise-identical items
-        // array (e.g. a caller passing `items={value ?? []}` inline, which
-        // creates a fresh array on every render). Without this guard, every
-        // parent re-render - even ones unrelated to this list - would trip
-        // this effect's dependency check, call setSortedItems with a new
-        // reference, force a re-render of List, and (in combination with
-        // SortableRow's own item-identity-sensitive effects) can spiral into
-        // "Maximum update depth exceeded". A shallow same-length/same-refs
-        // check is enough to short-circuit that without affecting genuine
-        // reorders, additions, or removals.
+        // array (e.g. a caller passing `items={value ?? []}` inline).
         setSortedItems((prev) => {
             if (prev === items) return prev;
             if (
@@ -450,15 +455,35 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
 
         setItemKeys((prev) => {
             if (prev.length === items.length) return prev;
-            if (items.length > prev.length) return [...prev, ...createItemKeys(items.slice(prev.length))];
+            if (items.length > prev.length) {
+                const needed = items.length - prev.length;
+                const start = keyCounterRef.current;
+                keyCounterRef.current += needed;
+                return [...prev, ...createDeterministicKeys(keyPrefix, start, needed)];
+            }
             return prev.slice(0, items.length);
         });
-    }, [items]);
+    }, [items, dragSyncTick, keyPrefix]);
+
+    // Clamp selectedIndex when sortedItems shrinks
+    useEffect(() => {
+        setSelectedIndex((prev) => {
+            if (prev === null) return null;
+            if (sortedItems.length === 0) return null;
+            if (prev >= sortedItems.length) return sortedItems.length - 1;
+            return prev;
+        });
+    }, [sortedItems.length]);
 
     const handleDragActive = useCallback((active: boolean) => {
+        const wasDragging = draggingRef.current;
         draggingRef.current = active;
-        if (typeof document === `undefined`) return;
-        document.body.classList.toggle(`--list-sorting`, active);
+        if (typeof document !== `undefined`) {
+            document.body.classList.toggle(`--list-sorting`, active);
+        }
+        if (wasDragging && !active) {
+            setDragSyncTick((t) => t + 1);
+        }
     }, []);
 
     const setPrev = useCallback(() => {
@@ -486,36 +511,51 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
         },
     }), [setPrev, setNext, getSelected]);
     
-    // Simple virtual scrolling implementation
+    // Virtual scrolling window calculation
     const {
         visibleRange,
+        topSpacerHeight,
+        bottomSpacerHeight,
     } = useMemo(() => {
-        if (!virtual || (typeof window === 'undefined')) {
-            return { visibleRange: { start: 0, end: sortedItems.length } };
+        if (!virtual) {
+            return {
+                visibleRange: { start: 0, end: sortedItems.length },
+                topSpacerHeight: 0,
+                bottomSpacerHeight: 0,
+            };
         }
 
+        const itemHeight = Math.max(1, virtual.itemHeight ?? 40);
+        const viewportHeight = Math.max(1, virtual.height ?? (measuredHeight > 0 ? measuredHeight : 400));
+        const overscan = Math.max(0, virtual.overscan ?? 3);
+        const start = Math.max(0, Math.floor(scrollTop / itemHeight) - overscan);
+        const visibleCount = Math.ceil(viewportHeight / itemHeight);
+        const end = Math.min(sortedItems.length, start + visibleCount + overscan * 2);
+
         return {
-            visibleRange: { start: 0, end: sortedItems.length },
+            visibleRange: { start, end },
+            topSpacerHeight: start * itemHeight,
+            bottomSpacerHeight: Math.max(0, (sortedItems.length - end) * itemHeight),
         };
-    }, [sortedItems.length, virtual]);
+    }, [sortedItems.length, virtual, scrollTop, measuredHeight]);
 
     const moveItem = useCallback((from: number, to: number, item: ListProps["items"][number]) => {
         if (!sortable) return;
         if (from === to) return;
 
+        const prevItems = sortedItemsRef.current;
+        const nextItems = reorderItems(prevItems, from, to);
+        if (nextItems === prevItems) return;
+
         captureListPositions(containerRef.current, flipRectsRef.current);
 
+        sortedItemsRef.current = nextItems;
         setItemKeys((prev) => reorderItems(prev, from, to));
-        setSortedItems((prevItems) => {
-            const nextItems = reorderItems(prevItems, from, to);
-            if (nextItems === prevItems) return prevItems;
-
-            onSort?.(nextItems, { from, to, item });
-            return nextItems;
-        });
+        setSortedItems(nextItems);
+        onSort?.(nextItems, { from, to, item });
     }, [onSort, sortable]);
 
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         if (!draggingRef.current) return;
         playListFlip(containerRef.current, flipRectsRef.current);
     }, [sortedItems, itemKeys]);
@@ -535,10 +575,14 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
         if (!keyboardNavigation || sortedItems.length === 0) return;
 
-        if (e.key === "ArrowDown") {
+        const isRows = direction === "rows";
+        const nextKey = isRows ? "ArrowRight" : "ArrowDown";
+        const prevKey = isRows ? "ArrowLeft" : "ArrowUp";
+
+        if (e.key === nextKey) {
             e.preventDefault();
             setSelectedIndex((prev) => Math.min(sortedItems.length - 1, (prev ?? -1) + 1));
-        } else if (e.key === "ArrowUp") {
+        } else if (e.key === prevKey) {
             e.preventDefault();
             setSelectedIndex((prev) => Math.max(0, (prev ?? sortedItems.length) - 1));
         } else if (e.key === "Enter") {
@@ -550,13 +594,13 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
                 }
             }
         }
-    }, [keyboardNavigation, sortedItems, selectedIndex, onSelect]);
+    }, [keyboardNavigation, direction, sortedItems, selectedIndex, onSelect]);
 
     const renderItems = useCallback(() => {
         const { start, end } = visibleRange;
         const itemsToRender = sortedItems.slice(start, end);
         
-        return itemsToRender.map((item, renderIndex) => {
+        const rendered = itemsToRender.map((item, renderIndex) => {
             const actualIndex = start + renderIndex;
             const key = getItemKey(item, actualIndex);
 
@@ -566,7 +610,7 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
                 itemId={itemKeys[actualIndex] ?? key}
                 index={actualIndex}
                 itemCount={sortedItems.length}
-                seperator={seperator}
+                seperator={resolvedSeparator}
                 sortable={sortable}
                 itemDraggable={dragEnabled}
                 itemDroppable={dropEnabled}
@@ -589,42 +633,81 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
                 onHoverIndex={keyboardNavigation ? setSelectedIndex : undefined}
             />
         });
-    }, [visibleRange, sortedItems, itemKeys, seperator, sortable, dragEnabled, dropEnabled, dragChannel, dragDelay, ghostMode, sortAxis, highlightedIndex, selectedIndex, dropHighlightDuration, dropHighlightTransition, dropHighlightCurve, render, onItemClick, moveItem, highlightDrop, handleDragActive, keyboardNavigation]);
 
-    // Handle scroll optimization for fast scrolling
+        if (!virtual) return rendered;
+
+        return <>
+            {topSpacerHeight > 0 && (
+                <li
+                    key="__virtual-top-spacer"
+                    aria-hidden="true"
+                    className="--list-virtual-spacer"
+                    style={{ height: topSpacerHeight, padding: 0, margin: 0, listStyle: "none", pointerEvents: "none" }}
+                />
+            )}
+            {rendered}
+            {bottomSpacerHeight > 0 && (
+                <li
+                    key="__virtual-bottom-spacer"
+                    aria-hidden="true"
+                    className="--list-virtual-spacer"
+                    style={{ height: bottomSpacerHeight, padding: 0, margin: 0, listStyle: "none", pointerEvents: "none" }}
+                />
+            )}
+        </>;
+    }, [visibleRange, topSpacerHeight, bottomSpacerHeight, virtual, sortedItems, itemKeys, resolvedSeparator, sortable, dragEnabled, dropEnabled, dragChannel, dragDelay, ghostMode, sortAxis, highlightedIndex, selectedIndex, dropHighlightDuration, dropHighlightTransition, dropHighlightCurve, render, onItemClick, moveItem, hoverable, highlightDrop, handleDragActive, keyboardNavigation]);
+
+    // Attach scroll listener only when virtual scrolling is enabled
     useEffect(() => {
+        if (!virtual) return;
         const container = containerRef.current;
         if (!container) return;
 
-        const handleScroll = () => {
-            if (scrollTimeoutRef.current) {
-                clearTimeout(scrollTimeoutRef.current);
-            }
-            // Debounce scroll events for performance
-            scrollTimeoutRef.current = setTimeout(() => {
-                // Virtual scroll recalculation would happen here
-            }, 100);
+        const updateMetrics = () => {
+            setMeasuredHeight(container.clientHeight);
+            setScrollTop(container.scrollTop);
         };
+
+        updateMetrics();
+
+        const handleScroll = () => {
+            setScrollTop(container.scrollTop);
+        };
+
+        const observer = typeof ResizeObserver !== "undefined"
+            ? new ResizeObserver(() => setMeasuredHeight(container.clientHeight))
+            : null;
+        observer?.observe(container);
 
         container.addEventListener('scroll', handleScroll, { passive: true });
         return () => {
+            observer?.disconnect();
             container.removeEventListener('scroll', handleScroll);
-            if (scrollTimeoutRef.current) clearTimeout(scrollTimeoutRef.current);
         };
-    }, []);
+    }, [virtual]);
 
     useEffect(() => {
         return () => {
             if (dropHighlightTimeoutRef.current) {
                 clearTimeout(dropHighlightTimeoutRef.current);
             }
-            if (typeof document !== `undefined`) {
+            if (draggingRef.current && typeof document !== `undefined`) {
                 document.body.classList.remove(`--list-sorting`);
+                draggingRef.current = false;
             }
         };
     }, []);
 
-    const { ref: restRef, ...restWithoutRef } = rest;
+    const { ref: restRef, onKeyDown: restOnKeyDown, ...restWithoutRef } = rest as typeof rest & {
+        onKeyDown?: KeyboardEventHandler<HTMLUListElement | HTMLOListElement>;
+    };
+
+    const composedKeyDown = useCallback((e: KeyboardEvent<HTMLUListElement | HTMLOListElement>) => {
+        restOnKeyDown?.(e);
+        if (!e.defaultPrevented && keyboardNavigation) {
+            handleKeyDown(e);
+        }
+    }, [restOnKeyDown, keyboardNavigation, handleKeyDown]);
 
     const setContainerRef = useCallback((node: HTMLUListElement | HTMLOListElement | null) => {
         containerRef.current = node;
@@ -642,14 +725,30 @@ const List = forwardRef<ListHandler, ListProps>((props, ref) => {
         </li>
     );
 
+    const emptyContent = empty === undefined
+        ? defaultEmpty
+        : (empty === null || empty === false)
+            ? null
+            : (isValidElement(empty) && empty.type === "li")
+                ? empty
+                : <li className="--list-empty">{empty}</li>;
+
+    const listStyleProp: CSSProperties = virtual
+        ? {
+            ...(virtual.height ? { height: virtual.height, maxHeight: virtual.height } : {}),
+            overflowY: "auto",
+            ...style,
+        }
+        : style;
+
     return createElement(Tag, {
-        className: `--list ${hoverable ? `--hoverable` : ``} ${sortable ? `--sortable` : ``} ${listStyle ? `--list-style --ls-${listStyle}` : ""} --${variant || Variant.Small} flex ${direction ?? `cols`} ${className}`.trim(),
-        style, 
-        tabIndex: keyboardNavigation ? 0 : undefined,
-        onKeyDown: keyboardNavigation ? handleKeyDown : undefined,
         ...restWithoutRef,
+        className: `--list ${hoverable ? `--hoverable` : ``} ${sortable ? `--sortable` : ``} ${listStyle ? `--list-style --ls-${listStyle}` : ""} --${variant || Variant.Small} flex ${direction ?? `cols`} ${className}`.trim(),
+        style: listStyleProp, 
+        tabIndex: keyboardNavigation ? (restWithoutRef.tabIndex ?? 0) : restWithoutRef.tabIndex,
+        onKeyDown: (keyboardNavigation || restOnKeyDown) ? composedKeyDown : undefined,
         ref: setContainerRef,
-        children: isEmpty ? (empty !== undefined ? empty : defaultEmpty) : renderItems()
+        children: isEmpty ? emptyContent : renderItems()
     });
     
 });

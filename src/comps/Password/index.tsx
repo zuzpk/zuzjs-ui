@@ -1,5 +1,5 @@
-"use client"
-import { forwardRef, useEffect, useMemo, useState } from 'react';
+"use client";
+import { ChangeEvent, forwardRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useBase } from '../../hooks';
 import { useTheme } from '../../hooks/useColorScheme';
 import { Variant } from '../../types';
@@ -13,6 +13,7 @@ import { checkPasswordStrength } from '@zuzjs/core';
 import { useDebounce } from '@zuzjs/hooks';
 
 export type PasswordProps = Omit<InputProps, `type` | `numeric`> & {
+    strengthMeter?: boolean
     strenthMeter?: boolean
 }
 
@@ -37,12 +38,9 @@ export type PasswordProps = Omit<InputProps, `type` | `numeric`> & {
  */
 const Password = forwardRef<HTMLInputElement, PasswordProps>((props, ref) => {
 
-    const { strenthMeter, onChange, ...pops } = props
+    const { strengthMeter, strenthMeter, onChange, type: _ignoredType, ...pops } = props as PasswordProps & { type?: string }
+    const showStrengthMeter = strengthMeter ?? strenthMeter ?? false
     const { variant: themeVariant } = useTheme(true)!
-
-    if ( `type` in pops ){
-        delete pops[`type`]
-    }
 
     const {
         style,
@@ -51,16 +49,26 @@ const Password = forwardRef<HTMLInputElement, PasswordProps>((props, ref) => {
     } = useBase(pops)
 
     const [ visible, setVisible ] = useState(false)
-    const [ passw, setPassw ] = useState("")
+    const [ passw, setPassw ] = useState(() => String(props.value ?? props.defaultValue ?? ""))
+
+    useEffect(() => {
+        if (props.value !== undefined) {
+            setPassw(String(props.value))
+        }
+    }, [props.value])
 
     const strenth = useMemo(() => checkPasswordStrength(passw), [passw])
  
-    const debounce = useDebounce((ev) => {
-        if ( strenthMeter ) setPassw(ev.target.value)
-        onChange && onChange(ev)
+    const debouncedStrength = useDebounce((nextVal: string) => {
+        setPassw(nextVal)
     }, 100)
 
-    useEffect(() => {}, [])
+    const handleChange = useCallback((ev: ChangeEvent<HTMLInputElement>) => {
+        if (showStrengthMeter) {
+            debouncedStrength(ev.target.value)
+        }
+        onChange?.(ev)
+    }, [showStrengthMeter, debouncedStrength, onChange])
 
     return <Box as={`w:100% flex cols`}>
         <Box 
@@ -70,16 +78,18 @@ const Password = forwardRef<HTMLInputElement, PasswordProps>((props, ref) => {
                 ref={ref}
                 type={visible ? 'text' : 'password'}
                 className={className}
-                onChange={debounce}
+                onChange={handleChange}
                 {...rest as InputProps} />
             <Button 
-                tabIndex={-1}
+                type="button"
+                aria-label={visible ? "Hide password" : "Show password"}
+                aria-pressed={visible}
                 onClick={() => setVisible(prev => !prev)}
                 className={`--toggle flex aic jcc abs`}>
                 {visible ? SVGIcons.eye : SVGIcons.eyeSlash}
             </Button>
         </Box>
-        {strenthMeter && <Box as={`flex aic --password-meter --pb-score-${strenth.score}`} style={style}>
+        {showStrengthMeter && <Box as={`flex aic --password-meter --pb-score-${strenth.score}`}>
             <Box as={`--password-bars flex aic`}>
                 <Box as={`--pbar ${strenth.score >= 1 ? `--pb-on` : ``}`.trim()} />                                            
                 <Box as={`--pbar ${strenth.score >= 2 ? `--pb-on` : ``}`.trim()} />                                            
@@ -87,7 +97,7 @@ const Password = forwardRef<HTMLInputElement, PasswordProps>((props, ref) => {
                 <Box as={`--pbar ${strenth.score >= 4 ? `--pb-on` : ``}`.trim()} />                                            
                 <Box as={`--pbar ${strenth.score >= 5 ? `--pb-on` : ``}`.trim()} />                                            
             </Box>
-            <Text as={`--password-meter-label`} aria-hidden={true}>{strenth.result}</Text>
+            <Text as={`--password-meter-label`} aria-live="polite">{strenth.result}</Text>
         </Box>}
     </Box>
 })

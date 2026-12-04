@@ -1,5 +1,5 @@
-"use client"
-import { forwardRef, useEffect, useId, useRef, useState } from "react";
+"use client";
+import { forwardRef, useCallback, useEffect, useId, useRef, useState } from "react";
 import useBase from "../../hooks/useBase";
 import Box from "../Box";
 import { CHART, ChartProps } from "./types";
@@ -51,9 +51,14 @@ const Chart = forwardRef<HTMLDivElement, ChartProps>((props, ref) => {
     } = useBase(pops)
 
     const innerRef = useRef<HTMLDivElement>(null)
+    const setComposedRef = useCallback((node: HTMLDivElement | null) => {
+        innerRef.current = node
+        if (typeof ref === "function") ref(node)
+        else if (ref && typeof ref === "object") (ref as { current: HTMLDivElement | null }).current = node
+    }, [ref])
     
     // State to store the actual dimensions of the container
-    const observedDimensions = useResizeObserver(innerRef.current?.parentElement || innerRef);
+    const observedDimensions = useResizeObserver(innerRef);
     
     const chartWidth = typeof width === 'number' ? width : observedDimensions.width;
     const chartHeight = typeof height === 'number' ? height : observedDimensions.height;
@@ -64,34 +69,25 @@ const Chart = forwardRef<HTMLDivElement, ChartProps>((props, ref) => {
     };
     
     // Generate a unique ID for the gradient to avoid conflicts if multiple charts are on the page
-    const gradientId =  useId() //`chartGradient-${Math.random().toString(36).substring(2, 9)}`;
+    const gradientId = useId();
 
     // Use the custom hook to get the SVG path data and area path data
     const { pathD, areaPathD } = useLineChart(data, dimensionsForChartHook, (padding + (strokeWidth || 2)) );
 
-    // Refs for the path elements to get their total length for animation
+    // Ref for the line path element to get its total length for animation
     const linePathRef = useRef<SVGPathElement>(null);
-    const areaPathRef = useRef<SVGPathElement>(null);
 
-    // State to store the calculated lengths of the paths
+    // State to store the calculated length of the line path
     const [linePathLength, setLinePathLength] = useState<number>(0);
-    const [areaPathLength, setAreaPathLength] = useState<number>(0);
 
     useEffect(() => {
-        if (animated) {
-            if (linePathRef.current) {
-                // Get the total length of the line path for stroke-dasharray animation
-                setLinePathLength(linePathRef.current.getTotalLength());
-            }
-            if (areaPathRef.current) {
-                // Get the total length of the area path for stroke-dasharray animation
-                setAreaPathLength(areaPathRef.current.getTotalLength());
-            }
+        if (animated && linePathRef.current) {
+            setLinePathLength(linePathRef.current.getTotalLength());
         }
-    }, [animated, pathD, areaPathD, chartWidth, chartHeight]);
+    }, [animated, pathD, chartWidth, chartHeight]);
 
     return <Box 
-        ref={innerRef}
+        ref={setComposedRef}
         as={`--chart --${type || CHART.Line}-chart ${className}`.trim()}
         style={{
             ...style,
@@ -115,21 +111,17 @@ const Chart = forwardRef<HTMLDivElement, ChartProps>((props, ref) => {
 
             {/* Path for the gradient-filled area */}
             <path
-                ref={areaPathRef} // Assign ref to get path length
                 d={areaPathD}
                 fill={`url(#${gradientId})`} // Apply the gradient fill
                 stroke="none" // No stroke for the area
-                // Apply animation properties if 'animated' is true
-                style={animated ? {
-                    strokeDasharray: areaPathLength,
-                    strokeDashoffset: areaPathLength,
-                } : {}}>
-                {/* SVG animate tag for drawing the area path */}
-                {animated && (
+                style={animated ? { opacity: 0 } : undefined}>
+                {/* SVG animate tag for fading in the area fill */}
+                {animated && linePathLength > 0 && (
                     <animate
-                        attributeName="stroke-dashoffset"
-                        from={areaPathLength}
-                        to="0"
+                        key={`area-anim-${linePathLength}`}
+                        attributeName="opacity"
+                        from="0"
+                        to="1"
                         dur={`${animDuration || 2}s`}
                         begin={`${animDelay || 0}s`}
                         fill="freeze"
@@ -146,14 +138,15 @@ const Chart = forwardRef<HTMLDivElement, ChartProps>((props, ref) => {
                 strokeWidth={strokeWidth} // Line thickness
                 strokeLinecap="round" // Rounded line caps
                 strokeLinejoin="round" // Rounded line joins
-                    // Apply animation properties if 'animated' is true
-                style={animated ? {
+                // Apply animation properties if 'animated' is true
+                style={animated ? (linePathLength > 0 ? {
                     strokeDasharray: linePathLength,
                     strokeDashoffset: linePathLength,
-                } : {}} >
+                } : { opacity: 0 }) : undefined} >
                 {/* SVG animate tag for drawing the line path */}
-                {animated && (
+                {animated && linePathLength > 0 && (
                     <animate
+                        key={`line-anim-${linePathLength}`}
                         attributeName="stroke-dashoffset"
                         from={linePathLength}
                         to="0"

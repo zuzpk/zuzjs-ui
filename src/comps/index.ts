@@ -19,13 +19,18 @@ export { default as ActionBar } from './Actionbar';
 export * from './Actionbar/types';
 
 export {
-    default as AgentChat
+    default as AgentChat,
+    AgentChatProvider,
+    useAgentChat,
 } from "./AgentChat"
 export type {
     AgentActivityBlock,
     AgentActivityOptions,
     AgentApprovalOptions,
     AgentChatBrand,
+    AgentChatContextValue,
+    AgentChatProviderProps,
+    AgentConnectionOptions,
     AgentToolInvocation,
     AgentChatProps,
     AgentComposerControls,
@@ -88,7 +93,7 @@ export { default as Box } from "./Box";
  * ```
  */
 export { default as Button } from "./Button";
-export type * from "./Button/types";
+export * from "./Button/types";
 
 /**
  * Calendar date UI.
@@ -160,6 +165,7 @@ export * from './CodeBlock/types';
  * ```
  */
 export { default as ColorScheme } from './ColorScheme';
+export * from './ColorScheme/types';
 
 /**
  * Color picker input.
@@ -228,6 +234,7 @@ export * from './Crumb/types';
  * ```
  */
 export { default as DatePicker } from './DatePicker';
+export * from './DatePicker/types';
 
 /**
  * Time picking input.
@@ -380,6 +387,7 @@ export { default as Label, type LabelProps } from './Label';
  * ```
  */
 export { default as LayersProvider } from './Layers';
+export * from './Layers/types';
 
 export { default as Lightbox } from "./Lightbox";
 export * from "./Lightbox/types";
@@ -417,10 +425,10 @@ export { default as NetworkStatus } from './Network';
 export * from './Network/types';
 
 /**
- * Fullscreen/page overlay.
+ * Interactive dental odontogram chart & tooth glyph icons.
  * @example
  * ```tsx
- * <Overlay show />
+ * <Odontogram value={[11, 21]} onChange={setSelected} />
  * ```
  */
 export { default as Odontogram } from './Odontogram';
@@ -428,7 +436,10 @@ export { TEETH, TOOTH_SHAPES, getTooth, getToothShape, resolveToothId } from './
 export { ToothIcon } from './Odontogram/ToothGlyph';
 export type {
     ToothId,
+    ToothRef,
     Tooth,
+    ToothShape,
+    ToothIconProps,
     OdontogramProps,
     OdontogramTheme
 } from './Odontogram/types';
@@ -521,7 +532,7 @@ export * from './Search/types';
  * <SelectTabs options={options} />
  * ```
  */
-export { default as SelectTabs } from './Segmented';
+export { default as Segmented, default as SelectTabs } from './Segmented';
 export * from './Segmented/types';
 
 /**
@@ -541,7 +552,7 @@ export type * from "./Select/types";
  * <Sheet open>Content</Sheet>
  * ```
  */
-export { default as Sheet, type SheetHandler, type SheetProps } from './Sheet';
+export { default as Sheet, type SheetActionHandler, type SheetHandler, type SheetProps } from './Sheet';
 
 
 /**
@@ -594,7 +605,7 @@ export type * from "./Stack/types";
  * <Switch name="enabled" />
  * ```
  */
-export { default as Switch } from './Switch';
+export { default as Switch, type SwitchProps } from './Switch';
 
 /**
  * Data table component.
@@ -644,6 +655,7 @@ export * from './Terminal/types';
  * ```
  */
 export { P, default as Text } from "./Text";
+export * from "./Text/types";
 
 /**
  * Multiline textarea input.
@@ -674,24 +686,25 @@ export * from './TextWheel/types';
  * </TimelineProvider>
  * ```
  */
-export { TimelineProvider, useTimelineContext } from './Timeline';
-export type { TimelineProviderProps } from './Timeline';
+export { TimelineContext, TimelineProvider, useTimelineContext } from './Timeline';
+export type { TimelineContextValue, TimelineProviderProps } from './Timeline';
+export type { TimelineConfig } from './Timeline/types';
 
 /**
- * Toast notifications provider.
+ * Toast notification item (managed by LayersProvider; `ToastProvider` alias kept for backward compatibility).
  * @example
  * ```tsx
- * <ToastProvider>{children}</ToastProvider>
+ * <LayersProvider>{children}</LayersProvider>
  * ```
  */
-export { default as ToastProvider } from './Toast';
+export { default as Toast, default as ToastProvider } from './Toast';
 export * from './Toast/types';
 
 /**
- * Hover/click tooltip helper.
+ * Compact token / chip tag item.
  * @example
  * ```tsx
- * <ToolTip content="Info">Hover me</ToolTip>
+ * <Token label="React" onRemove={handleRemove} />
  * ```
  */
 export { default as Token } from './Token';

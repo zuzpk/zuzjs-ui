@@ -21,19 +21,19 @@ interface FormContextValue {
 
 const FormContext = createContext<FormContextValue | null>(null);
 
+const _noopSubscribe = () => () => {}
+const _getNullSnapshot = () => null
+
 export const useFormStore = () => {
     const context = useContext(FormContext);
-    if (!context) return null;
     return useSyncExternalStore(
-        context.subscribe, 
-        context.getSnapshot,
-        context.getSnapshot
+        context?.subscribe ?? _noopSubscribe, 
+        context?.getSnapshot ?? _getNullSnapshot,
+        context?.getSnapshot ?? _getNullSnapshot
     );
 };
 
 export const useFormActions = () => useContext(FormContext);
-
-const _noopSubscribe = () => () => {}
 
 export const useFormIsDirty = () => {
     const context = useContext(FormContext);
@@ -90,13 +90,13 @@ export const FormProvider = ({ children, initialValues = {} }: { children: React
     const getDirtyState = (values: dynamic, baseline: dynamic) => !areValuesEqual(values, baseline)
 
     const store = useRef<FormStore>({ 
-        values: initialValues, 
+        values: { ...initialValues }, 
         errors: {}, 
         touched: {},
         isDirty: false,
     });
     const baselineValues = useRef<dynamic>({ ...initialValues })
-    const prevInitialKeys = useRef<Set<string>>(new Set(Object.keys(initialValues)));
+    const prevInitialKeys = useRef<Set<string>>(new Set(Object.keys(initialValues || {})));
     const initialValuesRef = useRef(initialValues);
     const subscribers = useRef(new Set<() => void>());
     const getSnapshot = useCallback(() => store.current, []);
@@ -106,7 +106,6 @@ export const FormProvider = ({ children, initialValues = {} }: { children: React
     }, []);
 
     const notify = () => {
-        // console.log("Notifying", subscribers.current.size, "subscribers");
         subscribers.current.forEach(cb => cb())
     };
 
@@ -114,9 +113,8 @@ export const FormProvider = ({ children, initialValues = {} }: { children: React
         if (initialValues === initialValuesRef.current) return;
         initialValuesRef.current = initialValues;
 
-        if (!initialValues || Object.keys(initialValues).length === 0) return
-
-        const newKeys = new Set(Object.keys(initialValues));
+        const safeInitial = initialValues || {};
+        const newKeys = new Set(Object.keys(safeInitial));
         const removedKeys = [...prevInitialKeys.current].filter(k => !newKeys.has(k));
 
         const currentValues = { ...store.current.values };
@@ -124,7 +122,7 @@ export const FormProvider = ({ children, initialValues = {} }: { children: React
 
         const nextValues = {
             ...currentValues,
-            ...initialValues,
+            ...safeInitial,
         }
 
         const prevValues = store.current.values || {}
@@ -132,7 +130,7 @@ export const FormProvider = ({ children, initialValues = {} }: { children: React
         const prevEntries = Object.entries(prevValues)
         const hasChanged =
             nextEntries.length !== prevEntries.length ||
-            nextEntries.some(([k, v]) => prevValues[k] !== v)
+            nextEntries.some(([k, v]) => !Object.is(prevValues[k], v))
 
         prevInitialKeys.current = newKeys;
         if (!hasChanged) return

@@ -1,9 +1,15 @@
-"use client"
+"use client";
 import { TimelineLayer, useTimeline } from "@zuzjs/hooks";
-import { Children, createContext, FC, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Children, createContext, FC, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { TimelineContextValue, TimelineProviderProps } from "./types";
 
-const getLayerSignature = (layer: TimelineLayer) => JSON.stringify(layer);
+const getLayerSignature = (layer: TimelineLayer) => {
+    try {
+        return JSON.stringify(layer);
+    } catch {
+        return String(layer.id);
+    }
+};
 
 const TimelineContext = createContext<TimelineContextValue | null>(null);
 
@@ -42,17 +48,22 @@ const TimelineProvider: FC<TimelineProviderProps> = ({ timeline, children, class
         setLayers([...layerMapRef.current.values()]);
     }, []);
 
-    const tlValue = useTimeline({ ...timeline, layers } as any);
+    const timelineConfig = useMemo(() => ({ ...timeline, layers }), [timeline, layers]);
+    const tlValue = useTimeline(timelineConfig as any);
 
-    const value: TimelineContextValue = { ...tlValue, registerLayer, unregisterLayer };
+    const value: TimelineContextValue = useMemo(
+        () => ({ ...tlValue, registerLayer, unregisterLayer }),
+        [tlValue, registerLayer, unregisterLayer]
+    );
 
     const isSingleChild = Children.count(children) === 1;
+    const isScrollMode = timeline.mode === "scroll";
     const warnedMultiRootRef = useRef(false);
     const warnedSingleRootRef = useRef(false);
 
     useEffect(() => {
         if (process.env.NODE_ENV === "production") return;
-        if (isSingleChild) return;
+        if (!isScrollMode || isSingleChild) return;
         if (warnedMultiRootRef.current) return;
         warnedMultiRootRef.current = true;
 
@@ -60,18 +71,19 @@ const TimelineProvider: FC<TimelineProviderProps> = ({ timeline, children, class
             "[TimelineProvider] Multiple root children detected; wrapper fallback is used. " +
             "For precise scroll keyframes with custom scroll containers, set `timelineRoot` on the intended root element."
         );
-    }, [isSingleChild]);
+    }, [isScrollMode, isSingleChild]);
 
     useEffect(() => {
         if (process.env.NODE_ENV === "production") return;
-        if (!isSingleChild) return;
+        if (!isScrollMode || !isSingleChild) return;
         if (warnedSingleRootRef.current) return;
+        if (tlValue.containerRef.current !== null) return;
         warnedSingleRootRef.current = true;
 
         console.warn(
             "[TimelineProvider] Single root child detected. For scroll mode, set `timelineRoot` on the element you want to measure."
         );
-    }, [isSingleChild]);
+    }, [isScrollMode, isSingleChild, tlValue.containerRef]);
 
     const content = isSingleChild
         ? children

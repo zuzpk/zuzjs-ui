@@ -1,5 +1,5 @@
-"use client"
-import { forwardRef, useId } from "react";
+"use client";
+import { forwardRef, useId, useImperativeHandle, useState } from "react";
 import { useBase } from "../../hooks";
 import { BoxProps } from "../../types";
 import { ALERT, Variant } from "../../types/enums";
@@ -32,6 +32,12 @@ import { AlertHandler, AlertProps } from "./types";
 const Alert = forwardRef<AlertHandler, AlertProps>((props, ref) => {
     
     const { type = ALERT.Info, icon, title, message, iconSize, variant, actions, ...pops } = props;
+    const [visible, setVisible] = useState(true);
+
+    useImperativeHandle(ref, () => ({
+        open: () => setVisible(true),
+        close: () => setVisible(false),
+    }), []);
 
     const {
         className = '',
@@ -41,15 +47,22 @@ const Alert = forwardRef<AlertHandler, AlertProps>((props, ref) => {
 
     const keyId = useId();
 
+    if (!visible) return null;
+
     // Only use valid SVGIcons keys, fallback to 'info'
     const validIconKeys = Object.keys(SVGIcons) as Array<keyof typeof SVGIcons>;
     const iconKey = (typeof type === 'string' && validIconKeys.includes(type as keyof typeof SVGIcons))
         ? (type as keyof typeof SVGIcons)
         : 'info';
 
+    const ariaRole = type === ALERT.Info || type === ALERT.Tip || type === ALERT.Neutral || type === ALERT.Default
+        ? "status"
+        : "alert";
+
     return (
         <Flex
             aic
+            role={ariaRole}
             className={`--alert --${variant ?? Variant.Medium} --${type} ${className}`.trim()}
             style={style}
             {...(rest as BoxProps)}
@@ -61,10 +74,12 @@ const Alert = forwardRef<AlertHandler, AlertProps>((props, ref) => {
                 {!icon && SVGIcons[iconKey]}
             </Box>
             <Box className={`--meta flex cols`}>
-                <Text className={`--title ${message ? `--tm` : ``}`}>
-                    {title || `Lorem ipsum dolor sit amet, consectetur adipiscing elit.`}
-                </Text>
-                {message && <Text className={`--message`} kind="h2">{message}</Text>}
+                {title !== undefined && title !== null && title !== '' && (
+                    <Text className={`--title ${message ? `--tm` : ``}`}>
+                        {title}
+                    </Text>
+                )}
+                {message && <Text className={`--message`} kind="p">{message}</Text>}
             </Box>
             { actions && <Flex aic gap={5}>{Array.isArray(actions) ?  actions.map((action, index) => (
                 <Button 
@@ -83,4 +98,4 @@ const Alert = forwardRef<AlertHandler, AlertProps>((props, ref) => {
 
 Alert.displayName = `Zuz.Alert`
 
-export default Alert    
+export default Alert

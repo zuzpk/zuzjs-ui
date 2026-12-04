@@ -1,4 +1,4 @@
-@use "../../scss//variables";
+@use "../../scss/variables";
 
 .--list{
 
@@ -35,7 +35,7 @@
     // Hover highlight only applies when the `hoverable` prop is enabled.
     // Falls back to the global surface-hover token when `--list-item-hover`
     // (defined inside `.--devtools`) is not available.
-    &.--hoverable li:hover {
+    &.--hoverable li:not(.--list-seperator):not(.--list-empty):not(.--list-virtual-spacer):hover {
         background: var(--list-item-hover, var(--surface-hover));
     }
 

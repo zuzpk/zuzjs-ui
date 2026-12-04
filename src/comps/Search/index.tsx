@@ -1,5 +1,5 @@
-"use client"
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
+"use client";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useBase } from '../../hooks';
 import { useTheme } from '../../hooks/useColorScheme';
 import { Variant } from '../../types/enums';
@@ -49,12 +49,20 @@ const Search = forwardRef<SearchHandler, SearchProps>((props, ref) => {
         variant,
         shortcut,
         type,
+        value,
+        defaultValue,
         ...pops
     } = props
     const { style, className } = useBase({ as })
-    const [query, setQuery] = useState<string>(``)
+    const [query, setQuery] = useState<string>(() => String(value ?? defaultValue ?? ``))
     const { variant: themeVariant } = useTheme(true)!
     const innerRef = useRef<HTMLInputElement>(null)
+
+    useEffect(() => {
+        if (value !== undefined) {
+            setQuery(String(value))
+        }
+    }, [value])
 
     // Single source of truth for clearing. Resets state + the underlying
     // input, fires onChange(``) so controlled consumers stay in sync, and
@@ -95,7 +103,6 @@ const Search = forwardRef<SearchHandler, SearchProps>((props, ref) => {
     const handleActionClick = useCallback(() => {
         if (query !== ``){
             clearSearchInput()
-            onClear?.()
         }
         else handleSubmit()
     }, [query, clearSearchInput, handleSubmit])
@@ -104,21 +111,23 @@ const Search = forwardRef<SearchHandler, SearchProps>((props, ref) => {
         focus: () => innerRef.current?.focus(),
         value: () => innerRef.current?.value,
         setValue: (q: string) => {
+            setQuery(q)
             if ( innerRef.current ) innerRef.current.value = q
         }
     }), [])
 
-    const actionButton = <Button
-        tabIndex={-1}
+    const showActionButton = !(hideSearchIcon && hideClearIcon) && (query !== `` ? !hideClearIcon : !hideSearchIcon)
+
+    const actionButton = showActionButton ? <Button
+        type="button"
+        aria-label={query !== `` ? "Clear search" : "Search"}
         onClick={handleActionClick}
         className={`--send flex aic jcc`}
         variant={variant || Variant.Medium}>
-        {/* <Box as={`--send-wrap`}> */}
         {query !== `` ?
-            !hideClearIcon && (`string` === typeof clearIcon ? <Icon name={clearIcon} as={`--search-action`} /> : clearIcon) :
-            !hideSearchIcon && (`string` === typeof searchIcon ? <Icon name={searchIcon} as={`--search-action`} /> : searchIcon)}
-        {/* </Box> */}
-    </Button>
+            (`string` === typeof clearIcon ? <Icon name={clearIcon} as={`--search-action`} /> : clearIcon) :
+            (`string` === typeof searchIcon ? <Icon name={searchIcon} as={`--search-action`} /> : searchIcon)}
+    </Button> : null
 
     return <Box
         style={style}

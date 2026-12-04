@@ -1,6 +1,6 @@
 "use client"
 
-import { CSSProperties } from "react"
+import { CSSProperties, useMemo } from "react"
 import Box from "../Box"
 import { DependencyTreeNode, DependencyTreeProps, DependencyTreeRenderContext } from "./types"
 
@@ -83,6 +83,16 @@ const DependencyTree = ({
         return renderDefaultCard(node)
     }
 
+    const nodeIndexMap = useMemo(() => {
+        const map = new Map<string, number>()
+        nodes.forEach((node, idx) => {
+            if (!map.has(node.id)) {
+                map.set(node.id, idx)
+            }
+        })
+        return map
+    }, [nodes])
+
     if (mode === "pyramid") {
         const rows = buildPyramidRows(nodes)
 
@@ -98,12 +108,13 @@ const DependencyTree = ({
                     {!isTopRow && <Box className={`--dependency-tree-row-track`} aria-hidden="true" />}
                     {row.map((node, index) => {
                         const isCurrent = currentId === node.id
+                        const globalIndex = nodeIndexMap.get(node.id) ?? index
                         const context: DependencyTreeRenderContext = {
                             isCurrent,
                             mode,
                             variant,
                             showBadge,
-                            index: nodes.findIndex((x) => x.id === node.id),
+                            index: globalIndex,
                             rowIndex,
                         }
 
@@ -115,7 +126,7 @@ const DependencyTree = ({
                             className={`--dependency-tree-pyramid-node --status-${node.status} ${isCurrent ? `--is-current` : ``}`.trim()}>
                             {!isTopRow && <Box className={`--dependency-tree-pyramid-connector`} aria-hidden="true" />}
                             <Box className={`--dependency-tree-pyramid-dot`} aria-hidden="true" />
-                            {renderCard(node, context, index)}
+                            {renderCard(node, context, globalIndex)}
                         </Box>
                     })}
                 </Box>

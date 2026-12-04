@@ -143,9 +143,13 @@ body {
                     opacity 0.2s ease;
 
                 &.--current-page {
-                    background: transparent !important;
+                    background: var(--pagination-dot-progress-color) !important;
                     width: 20px; // Pill shape for active
                     border-radius: 10px;
+                    &.--with-progress,
+                    &:has(.--progress) {
+                        background: transparent !important;
+                    }
                 }
 
                 &:disabled:not(.--current-page){

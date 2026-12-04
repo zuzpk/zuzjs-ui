@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Flex from "../Flex";
 import Grid from "../Grid";
 import TextArea from "../TextArea";
@@ -11,7 +12,6 @@ import Select from "../Select";
 import SVGIcons from "../svgicons";
 import Box from "../Box";
 import type { ReactNode } from "react";
-import { Agent } from "http";
 
 const defaultModels: Option[] = [
   { value: "auto", label: "Auto", icon: "3dcube" },
@@ -68,27 +68,46 @@ const ChatComposer = ({
   const [thinkingLevel, setThinkingLevel] = useState<AgentThinkingLevel>(
     controls?.defaultThinkingLevel ?? thinkingLevels[0] ?? "low",
   );
+
+  useEffect(() => {
+    if (controls?.defaultModel !== undefined) {
+      setModel(controls.defaultModel);
+    } else if (!models.some((m) => String(m.value) === model)) {
+      setModel(String(models[0]?.value ?? "auto"));
+    }
+  }, [controls?.defaultModel, models]);
+
+  useEffect(() => {
+    if (controls?.defaultThinkingLevel !== undefined) {
+      setThinkingLevel(controls.defaultThinkingLevel);
+    } else if (!thinkingLevels.includes(thinkingLevel)) {
+      setThinkingLevel(thinkingLevels[0] ?? "low");
+    }
+  }, [controls?.defaultThinkingLevel, controls?.thinkingLevels]);
+
   const textArea = useRef<HTMLTextAreaElement>(null);
   const query = useRef("");
   const submit = async () => {
     const message = query.current.trim();
     if (!message || (busy && !canCancel)) return;
-    await onSend(message, { model, thinkingLevel });
-    // Preserve a draft when the transport rejects the submission so the user
-    // can correct or resend it. The controller reports its own error state.
-    query.current = "";
-    if (textArea.current) textArea.current.value = "";
+    try {
+      await onSend(message, { model, thinkingLevel });
+      query.current = "";
+      if (textArea.current) textArea.current.value = "";
+    } catch {
+      // Preserve a draft when the transport rejects the submission so the user
+      // can correct or resend it. The controller reports its own error state.
+    }
   };
 
   return (
     <Flex cols as="rel">
-      <Button as="--abs --center-x top">{SVGIcons.arrowDown}</Button>
       <Flex cols as={`--za-composer --${variant} rel`}>
         {header && <Flex as="--za-composer-header">{header}</Flex>}
         <Box as={`--za-border ${busy ? "--agent-running" : ""} --abs`} />
         <Flex as="--za-shell rel no-overflow">
           <Grid
-            rows="minmax(1fr, 80px) 30px"
+            rows="minmax(80px, 1fr) 30px"
             as={[
               `w:full flex:1 r:30 border:$border-primary no-overflow`,
               "bg:$surface rel zIndex:2",
@@ -103,7 +122,7 @@ const ChatComposer = ({
                 onKeyDown={(
                   event: React.KeyboardEvent<HTMLTextAreaElement>,
                 ) => {
-                  if (event.key === "Escape" && canCancel) {
+                  if (event.key === "Escape" && busy && canCancel) {
                     event.preventDefault();
                     void onCancel();
                   }
@@ -164,7 +183,7 @@ const ChatComposer = ({
                   variant={variant}
                   disabled={busy && !canCancel}
                   as="w:20! maxW:20! h:25! maxH:20! s:sm!"
-                  icon={busy && canCancel ? "stop" : "subdirectory-arrow-left"}
+                  icon={busy && canCancel ? (icons?.stop ?? "stop") : (icons?.send ?? "subdirectory-arrow-left")}
                   title={busy && canCancel ? "Stop generation" : "Send message"}
                 />
               </Flex>

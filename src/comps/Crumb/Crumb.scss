@@ -1,4 +1,4 @@
-@use "../../scss//variables";
+@use "../../scss/variables";
 
 body{
     --crumb-padding: 6px 2px;
@@ -20,6 +20,18 @@ body{
     
     li{
         padding: var(--crumb-padding) !important;
+
+        &:first-child {
+            .--crumb-item:disabled{
+                --button-disabled-color: var(--text-primary) !important;
+            }
+        }
+
+        &:not(:first-child) {
+            .--crumb-item:disabled{
+                --button-disabled-color: var(--gray-500) !important;
+            }
+        }
     }
 
     // @each $size in variables.$sizes{
@@ -39,14 +51,6 @@ body{
 
         .--crumb-icon{}
         .--crumb-label{}
-
-        &:first-child:disabled{
-            --button-disabled-color: var(--text-primary) !important;
-        }
-
-        &:not(:first-child):disabled{
-            --button-disabled-color: var(--gray-500) !important;
-        }
 
         &:hover{
             background: var(--crumb-item-hover);

@@ -5,7 +5,7 @@ export interface SliderController {
 
 }
 
-export type SliderProps = Omit<BoxProps, `ref`> & {
+export type SliderProps = Omit<BoxProps, `ref` | `onChange`> & {
     ref?: Ref<SliderController>,
     type?: ValueOf<typeof SLIDER>,
     value?: number,

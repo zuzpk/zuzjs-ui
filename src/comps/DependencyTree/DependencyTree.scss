@@ -190,12 +190,11 @@
 	top: 1.1rem;
 	bottom: -0.5rem;
 	width: 1px;
-	background: linear-gradient(to bottom, color-mix(in srgb, var(--dependency-tree-dot, #64748b) 78%, transparent), transparent);
+	background: linear-gradient(to bottom, color-mix(in srgb, var(--dependency-tree-line, var(--dependency-tree-dot, #64748b)) 78%, transparent), transparent);
 }
 
 .--dependency-tree-card {
 	border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-	border-radius: 0.9rem;
 	padding: var(--dependency-tree-card-padding);
 	border-radius: var(--dependency-tree-card-radius);
 	background: var(--dependency-tree-card-bg, color-mix(in srgb, currentColor 3%, transparent));
@@ -231,10 +230,6 @@
 	font-size: var(--dependency-tree-meta-size);
 	opacity: 0.72;
 	word-break: break-word;
-}
-
-.--dependency-tree-node.--is-current {
-	--dependency-tree-dot: #22c55e;
 }
 
 .--dependency-tree-node.--status-root {
@@ -275,6 +270,11 @@
 .--dependency-tree-pyramid-node.--status-blocked {
 	--dependency-tree-dot: #ef4444;
 	--dependency-tree-line: #ef4444;
+}
+
+.--dependency-tree-node.--is-current,
+.--dependency-tree-pyramid-node.--is-current {
+	--dependency-tree-dot: #22c55e;
 }
 
 .--dependency-tree-node.--is-current .--dependency-tree-card {

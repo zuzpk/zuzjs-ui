@@ -1,33 +1,111 @@
-import { useEffect, useState } from "react";
-import Box from "../Box";
+"use client";
+
+import { MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Carousel from "../Carousel";
 import Flex from "../Flex";
+import { layerManager } from "../layer_manager";
 import { LightboxProps } from "./types";
 
-const Lightbox = ({ images = [], startIndex = 0, isOpen = true, onClose, renderItem, ...pops }: LightboxProps) => {
+const defaultRenderItem = (src: string, i: number) => (
+    <img src={src} className="--lightbox-img" alt={`lightbox-${i}`} />
+);
+
+const Lightbox = ({
+    images = [],
+    startIndex = 0,
+    isOpen = true,
+    onClose,
+    renderItem,
+    className,
+    onClick,
+    ...pops
+}: LightboxProps) => {
     const [open, setOpen] = useState<boolean>(isOpen);
+    const [mounted, setMounted] = useState(false);
 
-    useEffect(() => setOpen(isOpen), [isOpen]);
+    useEffect(() => {
+        setMounted(true);
+    }, []);
 
-    if (!open || !images || images.length === 0) return null;
+    useEffect(() => {
+        setOpen(isOpen);
+    }, [isOpen]);
 
-    return (
-        <Flex as={`--lightbox fixed`} className="--lightbox-overlay" {...pops}>
-            <Box className="--lightbox-close" onClick={() => { setOpen(false); onClose?.(); }}>
+    const handleClose = useCallback(() => {
+        setOpen(false);
+        onClose?.();
+    }, [onClose]);
+
+    const handleCloseRef = useRef(handleClose);
+    handleCloseRef.current = handleClose;
+
+    const stableLayerCloser = useCallback(() => {
+        handleCloseRef.current();
+    }, []);
+
+    const isVisible = open && Boolean(images && images.length > 0);
+
+    useEffect(() => {
+        if (!isVisible) {
+            layerManager.pop(stableLayerCloser);
+            return;
+        }
+        layerManager.push(stableLayerCloser);
+        return () => layerManager.pop(stableLayerCloser);
+    }, [isVisible, stableLayerCloser]);
+
+    useEffect(() => {
+        if (!isVisible || typeof document === "undefined") return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape" && layerManager.isTop(stableLayerCloser)) {
+                handleCloseRef.current();
+            }
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [isVisible, stableLayerCloser]);
+
+    if (!mounted || !isVisible || typeof document === "undefined") return null;
+
+    const handleOverlayClick = (e: MouseEvent<HTMLDivElement>) => {
+        onClick?.(e);
+        if (e.target === e.currentTarget) {
+            handleClose();
+        }
+    };
+
+    const content = (
+        <Flex
+            role="dialog"
+            aria-modal="true"
+            as={`--lightbox fixed`}
+            className={`--lightbox-overlay ${className ?? ""}`.trim()}
+            onClick={handleOverlayClick}
+            {...pops}
+        >
+            <button
+                type="button"
+                aria-label="Close"
+                className="--lightbox-close"
+                onClick={handleClose}
+            >
                 ×
-            </Box>
+            </button>
 
             <Carousel
                 items={images}
                 startIndex={startIndex}
-                renderItem={(src: string, i: number) => (
-                    <img src={src} className="--lightbox-img" alt={`lightbox-${i}`} />
-                )}
+                renderItem={renderItem ?? defaultRenderItem}
                 showDots={true}
                 autoPlay={false}
             />
         </Flex>
     );
+
+    return createPortal(content, document.body);
 };
+
+Lightbox.displayName = "Zuz.Lightbox";
 
 export default Lightbox;

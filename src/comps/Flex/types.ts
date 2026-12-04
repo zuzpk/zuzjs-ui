@@ -11,9 +11,9 @@ export type FlexProps = BoxProps & {
     asc?: boolean;
     /** Shortcut for align-self: flex-end */
     ase?: boolean;
-    /** Shortcut for align-items: center */
-    ais?: boolean;
     /** Shortcut for align-items: flex-start */
+    ais?: boolean;
+    /** Shortcut for align-items: center */
     aic?: boolean;
     /** Shortcut for align-items: flex-end */
     aie?: boolean;

@@ -1,6 +1,9 @@
+"use client";
+
 import { forwardRef } from "react";
 import { Variant } from "../../types/enums";
 import Button from "../Button";
+import Icon from "../Icon";
 import SVGIcons from "../svgicons";
 import { FabProps } from "./types";
 
@@ -25,10 +28,17 @@ import { FabProps } from "./types";
  */
 const Fab = forwardRef<HTMLButtonElement, FabProps>((props, ref) => {
 
-    const { icon, variant, position } = props
+    const { icon, variant, position, className, ...rest } = props;
 
-    return <Button className={`--fab fixed --${variant || Variant.Large} --${position || `bottomright`}`}>
-        {icon || SVGIcons.plus}
+    const resolvedIcon = typeof icon === "string"
+        ? (SVGIcons[icon as keyof typeof SVGIcons] ?? <Icon name={icon} />)
+        : (icon ?? SVGIcons.plus);
+
+    return <Button
+        {...rest}
+        ref={ref}
+        className={`--fab fixed --${variant || Variant.Large} --${position || `bottomright`} ${className ?? ``}`.trim()}>
+        {resolvedIcon}
     </Button>
 
 })

@@ -1,10 +1,12 @@
+"use client";
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import remarkBreaks from 'remark-breaks';
 import remarkDeflist from 'remark-deflist';
 import rehypeKatex from 'rehype-katex';
-import { Box, CodeBlock } from '../..';
+import Box from '../Box';
+import CodeBlock from '../CodeBlock';
 import React, { Component, ErrorInfo, ReactNode, useMemo, useState } from 'react';
 import { _, copyToClipboard } from '@zuzjs/core';
 import Flex from '../Flex';
@@ -214,16 +216,14 @@ const DiffCodeBlock: React.FC<DiffCodeBlockProps> = ({ code }) => {
       let type: 'added' | 'removed' | 'unchanged' | 'header' = 'unchanged';
       let content = line;
       
-      if (trimmed.startsWith('+')) {
+      if (trimmed.startsWith('+++ ') || trimmed.startsWith('--- ') || trimmed.startsWith('@@')) {
+        type = 'header';
+      } else if (trimmed.startsWith('+')) {
         type = 'added';
         content = line;
       } else if (trimmed.startsWith('-')) {
         type = 'removed';
         content = line;
-      } else if (trimmed.startsWith('@@')) {
-        type = 'header';
-      } else if (trimmed.startsWith('+++ ') || trimmed.startsWith('--- ')) {
-        type = 'header';
       }
       
       return { type, content, index };
@@ -235,9 +235,9 @@ const DiffCodeBlock: React.FC<DiffCodeBlockProps> = ({ code }) => {
       <Flex cols as={`mono s:xs`}>
         {processedLines.map(({ type, content, index }) => {
           const bgColor = 
-            type === 'added' ? 'rgba[46,160,67,0.15]' :
-            type === 'removed' ? 'rgba[248,81,73,0.15]' :
-            type === 'header' ? 'rgba[139,148,158,0.15]' :
+            type === 'added' ? 'rgba(46, 160, 67, 0.15)' :
+            type === 'removed' ? 'rgba(248, 81, 73, 0.15)' :
+            type === 'header' ? 'rgba(139, 148, 158, 0.15)' :
             'transparent';
           
           const prefixColor =
@@ -414,7 +414,7 @@ function parseAgentContent(raw: string): LogBlock[] {
 
   const cmdRegex = /⟦cmd⟧([\s\S]*?)⟦\/cmd⟧/;
   const shellRegex = /⟦shell\s+id="?([^"\s]+)"?\s+running="?([01])"?(?:\s+exit="?(\d+)"?)?⟧([\s\S]*?)⟦\/shell⟧/;
-  const thinkRegex = /<think>([\s\S]*?)<\/think>/;
+  const thinkRegex = /<think(?:\s[^>]*)?>([\s\S]*?)<\/think>/i;
   const thoughtLineRegex = /^(Thought for\s+[^\n]+)/m;
   const focusedRegex = /Focused:\s*([^\n]+)/;
   const stepRegex = /^(Completed|Failed|Done|Self-heal)[^\n·]*·\s*(?:worked for\s*)?([^\n]*)/im;
@@ -529,6 +529,10 @@ function parseAgentContent(raw: string): LogBlock[] {
 // AGENT CONTENT RENDERER
 // ============================================================================
 
+const PROSE_REMARK_PLUGINS = [remarkGfm];
+const MARKDOWN_REMARK_PLUGINS = [remarkGfm, remarkMath, remarkBreaks, remarkDeflist];
+const MARKDOWN_REHYPE_PLUGINS = [rehypeKatex];
+
 const AgentContentBlock: React.FC<{ block: LogBlock }> = ({ block }) => {
   switch (block.type) {
     case 'thinking':
@@ -552,7 +556,7 @@ const AgentContentBlock: React.FC<{ block: LogBlock }> = ({ block }) => {
       if (!block.content) return null;
       return (
         <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={PROSE_REMARK_PLUGINS}
           components={comps as any}
         >
           {block.content}
@@ -629,10 +633,6 @@ const parseReferenceLinks = (content: string): Map<string, ReferenceLink> => {
     });
   }
   return refs;
-};
-
-const removeReferenceDefinitions = (content: string): string => {
-  return content.replace(/^\[[^\]]+\]:\s*\S+.*$/gim, '').replace(/\n{3,}/g, '\n\n');
 };
 
 const comps: Record<string, React.FC<any>> = {
@@ -1008,18 +1008,32 @@ function prepMarkdown(src: string): string {
 }
 
 /** Convert single newlines to markdown hard-breaks outside ``` fences.
- *  Skips list/heading/blockquote lines so GFM structure stays intact.
+ *  Skips list/heading/blockquote/table lines so GFM structure stays intact.
  */
 function preserveSoftLineBreaks(src: string): string {
   const parts = src.split(/(```[\s\S]*?```)/g);
   return parts
     .map((part) => {
       if (part.startsWith('```')) return part;
-      // "  \n" is a CommonMark hard line break. Do not insert before list/heading lines.
-      return part.replace(
-        /([^\n])\n(?!\n)(?![ \t]*(?:[-*+] |\d+\. |#{1,6} |>))/g,
-        '$1  \n'
-      );
+      const lines = part.split('\n');
+      const out: string[] = [];
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const next = lines[i + 1];
+        if (next === undefined) {
+          out.push(line);
+          continue;
+        }
+        const isBlank = line.trim() === '' || next.trim() === '';
+        const isTableLine = /^\s*\|/.test(line) || /\|\s*$/.test(line) || /^\s*\|/.test(next);
+        const nextIsBlock = /^[ \t]*(?:[-*+] |\d+\. |#{1,6} |>)/.test(next);
+        if (!isBlank && !isTableLine && !nextIsBlock) {
+          out.push(line + '  ');
+        } else {
+          out.push(line);
+        }
+      }
+      return out.join('\n');
     })
     .join('');
 }
@@ -1131,6 +1145,20 @@ function segmentContent(raw: string): Array<{ type: 'markdown' | 'agent'; conten
   return segments;
 }
 
+const EXTENDED_COMPONENTS: Record<string, React.FC<any>> = {
+  ...comps,
+  // GFM footnotes (supported by remark-gfm)
+  sup: (props: any) => {
+    // Handle superscript (for GFM ^superscript^ and footnote references)
+    const { node, ...rest } = props;
+    return <Span as={`s:xs vertical-align:super`} {...rest} />;
+  },
+  // Custom components for definition lists (remark-deflist)
+  dl: (props: any) => <DefList {...props} />,
+  dt: (props: any) => <DefTerm {...props} />,
+  dd: (props: any) => <DefDescription {...props} />,
+};
+
 /**
  * Default, host-neutral Markdown rendering for agent responses. Hosts can
  * still replace it through AgentChat's renderMarkdown prop when they need a
@@ -1138,46 +1166,15 @@ function segmentContent(raw: string): Array<{ type: 'markdown' | 'agent'; conten
  */
 export function AgentMarkdown({ content }: { content: string }) {
 
-  // Extract reference links definitions before processing
-  const refs = useMemo(() => parseReferenceLinks(content || ''), [content]);
-  const contentWithoutRefs = useMemo(() => removeReferenceDefinitions(content || ''), [content]);
-  const safe = prepMarkdown(contentWithoutRefs);
+  const safe = useMemo(() => prepMarkdown(content || ''), [content]);
 
   // Detect RTL content for proper text alignment
-  const isRTL = hasRTLContent(safe);
+  const isRTL = useMemo(() => hasRTLContent(safe), [safe]);
   const dir = isRTL ? 'rtl' : 'ltr';
   const align = isRTL ? 'right' : 'left';
 
   // Check if content has AI-specific markers
-  const hasAI = hasAIMarkers(safe);
-
-  // Extended components with footnote and definition list support
-  const extendedComponents: Record<string, React.FC<any>> = {
-    ...comps,
-    // GFM footnotes (supported by remark-gfm)
-    sup: (props: any) => {
-      // Handle superscript (for GFM ^superscript^ and footnote references)
-      const { node, ...rest } = props;
-      return <Span as={`s:xs vertical-align:super`} {...rest} />;
-    },
-    // Custom components for definition lists (remark-deflist)
-    dl: (props: any) => <DefList {...props} />,
-    dt: (props: any) => <DefTerm {...props} />,
-    dd: (props: any) => <DefDescription {...props} />,
-    // Math components
-    math: (props: any) => {
-      const { value } = props;
-      return (
-        <Box as={`overflow-x:auto mv:20`}>
-          <span dangerouslySetInnerHTML={{ __html: value }} />
-        </Box>
-      );
-    },
-    inlineMath: (props: any) => {
-      const { value } = props;
-      return <span dangerouslySetInnerHTML={{ __html: value }} />;
-    },
-  };
+  const hasAI = useMemo(() => hasAIMarkers(safe), [safe]);
 
   if (!hasAI) {
     // Standard markdown - no AI markers
@@ -1189,9 +1186,9 @@ export function AgentMarkdown({ content }: { content: string }) {
           }
         >
           <ReactMarkdown 
-            remarkPlugins={[remarkGfm, remarkMath, remarkBreaks, remarkDeflist]}
-            rehypePlugins={[rehypeKatex]}
-            components={extendedComponents as any}
+            remarkPlugins={MARKDOWN_REMARK_PLUGINS}
+            rehypePlugins={MARKDOWN_REHYPE_PLUGINS}
+            components={EXTENDED_COMPONENTS as any}
           >
             {safe}
           </ReactMarkdown>
@@ -1228,9 +1225,9 @@ export function AgentMarkdown({ content }: { content: string }) {
           return (
             <React.Fragment key={`md-${index}`}>
               <ReactMarkdown 
-                remarkPlugins={[remarkGfm, remarkMath, remarkBreaks, remarkDeflist]}
-                rehypePlugins={[rehypeKatex]}
-                components={extendedComponents as any}
+                remarkPlugins={MARKDOWN_REMARK_PLUGINS}
+                rehypePlugins={MARKDOWN_REHYPE_PLUGINS}
+                components={EXTENDED_COMPONENTS as any}
               >
                 {segment.content}
               </ReactMarkdown>

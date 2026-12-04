@@ -34,7 +34,7 @@ body {
         font-weight: bold;
     }
     .--message{
-        font-size: calc(var(--cookie-consent-font-size) * 0.8);
+        font-size: calc(var(--cookie-consent-font-size, 14px) * 0.8);
     }
     .--footer{
         margin-top: 20px;

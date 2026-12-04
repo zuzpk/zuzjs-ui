@@ -48,6 +48,10 @@ body{
         cursor: not-allowed;
         opacity: 0.5;
     }
+    &:has(input:focus-visible){
+        outline: 2px solid var(--primary, #3b82f6);
+        outline-offset: 2px;
+    }
     svg{
         fill: var(--checkbox-unchecked);
     }

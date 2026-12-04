@@ -44,7 +44,7 @@ body{
 
     z-index: var(--max-z-index);
     min-width: var(--dialog-min-width) !important;
-    pointer-events: auto !important;
+    pointer-events: auto;
 
     background: var(--dialog-bg);
     border-radius: var(--dialog-radius);

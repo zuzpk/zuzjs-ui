@@ -1,7 +1,9 @@
+"use client";
 import Box from "../Box";
 import Button from "../Button";
 import Flex from "../Flex";
 import Icon from "../Icon";
+import Span from "../Span";
 import Text from "../Text";
 import { MenuItemProps } from "./types";
 
@@ -38,7 +40,7 @@ const MenuItem = (props: MenuItemProps) => {
                 className={`--lbl flex aic`}
                 style={labelColor ? { color: labelColor } : {}}>{label}</Text>
         </Flex>
-        {hasSubmenu ? <Text as={`span`} className={`--submenu-caret`}>▸</Text> : null}
+        {hasSubmenu ? <Span className={`--submenu-caret`}>▸</Span> : null}
         
         {/* FIX: Wrap the action in a container that halts event propagation.
           This stops click/mousedown from bubbling up and triggering menu auto-dismissal.
@@ -55,17 +57,23 @@ const MenuItem = (props: MenuItemProps) => {
         ) : null}
     </>;
 
-    return label == `-` ? <Box className={`--line`} /> 
+    return label == `-` ? <Box role="separator" className={`--line`} /> 
         : action ? <Flex 
+            role="menuitem"
+            aria-disabled={enabled === false || undefined}
+            onMouseEnter={onHover}
             as={`--item ${enabled === false ? `--disabled` : ``} ${className || ``}`.trim()}>
             {/* Note: Removed raw {action} here since it's now handled inline inside itemContent safely */}
             {itemContent}
         </Flex>
         : <Button
             ref={itemRef as any}
+            role="menuitem"
             reset={true}
+            disabled={enabled === false}
+            aria-disabled={enabled === false || undefined}
             onMouseEnter={onHover}
-            onClick={(e) => {
+            onClick={() => {
                 if ( enabled === false || hasSubmenu) return;
                 onSelect?.(itemConfig);
             }}

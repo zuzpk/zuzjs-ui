@@ -1,3 +1,4 @@
+"use client";
 import type { AgentMessage } from '@zuzjs/hooks';
 import { ValueOf, Variant } from '../../types';
 import Flex from '../Flex';
@@ -5,7 +6,7 @@ import { ReactNode, useEffect, useMemo, useRef } from 'react';
 import Spinner from '../Spinner';
 import Text from '../Text';
 import { AgentMarkdown } from './AgentMarkdown';
-import { Box } from '../..';
+import Box from '../Box';
 import ChatActivity from './ChatActivity';
 import ChatExecution from './ChatExecution';
 import ChatTools from './ChatTools';
@@ -14,6 +15,20 @@ import type { AgentActivityBlock, AgentActivityOptions, AgentToolInvocation } fr
 type RenderItem =
   | { key: string; type: 'message'; message: AgentMessage }
   | { key: string; type: 'activity'; block: AgentActivityBlock };
+
+const findScrollParent = (el: HTMLElement | null): HTMLElement | null => {
+  let node = el?.parentElement ?? null;
+  while (node) {
+    if (typeof window !== 'undefined') {
+      const { overflowY } = window.getComputedStyle(node);
+      if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') {
+        return node;
+      }
+    }
+    node = node.parentElement;
+  }
+  return null;
+};
 
 const ChatMessages: React.FC<{
   variant?: ValueOf<typeof Variant>;
@@ -28,7 +43,32 @@ const ChatMessages: React.FC<{
   scrollToLatestBusyIcon?: string;
 }> = ({ variant = Variant.Medium, messages, loading, activityBlocks = [], activity, tools = [], renderAboveMessages, renderMarkdown }) => {
   const bottomRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ block: 'end' }); }, [loading, messages, activityBlocks]);
+  const isNearBottomRef = useRef(true);
+
+  useEffect(() => {
+    const scrollParent = findScrollParent(bottomRef.current);
+    if (!scrollParent) return;
+    const handleScroll = () => {
+      const distanceFromBottom = scrollParent.scrollHeight - scrollParent.scrollTop - scrollParent.clientHeight;
+      isNearBottomRef.current = distanceFromBottom < 80;
+    };
+    handleScroll();
+    scrollParent.addEventListener('scroll', handleScroll, { passive: true });
+    return () => scrollParent.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    if (isNearBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ block: 'end' });
+    }
+  }, [loading, messages, activityBlocks]);
+
+  const lastAssistantId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'assistant') return messages[i].id;
+    }
+    return undefined;
+  }, [messages]);
 
   const items = useMemo<RenderItem[]>(() => {
     const before = new Map<string | undefined, AgentActivityBlock[]>();
@@ -78,7 +118,7 @@ const ChatMessages: React.FC<{
       const content = renderMarkdown ? renderMarkdown(message.content, message) : <AgentMarkdown content={message.content} />;
       return <Flex cols key={item.key} className={`--za-msg ${assistant ? ' --za-msg-assistant' : ' --za-msg-user --jce'}`}>
         {assistant ? content : <Flex as="--za-bubble">{content}</Flex>}
-        {assistant && tools.length > 0 && <ChatTools tools={tools} />}
+        {assistant && message.id === lastAssistantId && tools.length > 0 && <ChatTools tools={tools} />}
         {assistant && <ChatExecution terminal={message.terminal} stats={message.stats} />}
       </Flex>;
     })}

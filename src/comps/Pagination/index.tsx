@@ -1,6 +1,6 @@
-"use client"
-import { numberInRange, toHash } from "@zuzjs/core";
-import { Ref, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
+"use client";
+import { toHash } from "@zuzjs/core";
+import { Ref, useCallback, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useBase } from "../../hooks";
 import Box from "../Box";
 import Button from "../Button";
@@ -46,6 +46,7 @@ const Pagination = ({
         nextLabel,
         hash,
         loading,
+        separator,
         seperator,
         renderOnZeroPageCount,
         asDots,
@@ -54,32 +55,32 @@ const Pagination = ({
         ...pops } = props
 
     const innerRef = useRef<HTMLDivElement>(null)
-    const _hashKey = useMemo(() => toHash(numberInRange(4, 8)), [])
-    const _hash = useCallback((input: number) => `${toHash(input, hash || 6, _hashKey)}${seperator || ``}${_hashKey}`, [_hashKey])
+    const reactId = useId()
+    const _separator = separator ?? seperator ?? ``
+    const _hashKey = useMemo(() => {
+        let acc = 0;
+        for (let i = 0; i < reactId.length; i++) {
+            acc = (acc * 31 + reactId.charCodeAt(i)) >>> 0;
+        }
+        return toHash(acc || 1);
+    }, [reactId])
+    const _hash = useCallback((input: number) => `${toHash(input, hash || 6, _hashKey)}${_separator}${_hashKey}`, [_hashKey, hash, _separator])
     const _breakLabel = useMemo(() => breakLabel || `...`, [breakLabel])
     const progressController = useRef<ProgressHandler>(null)
     
-    const [ _currentPage, setCurrentPage ] = useState<PaginationPage>({ 
+    const [ _currentPage, setCurrentPage ] = useState<PaginationPage>(() => ({ 
         id: hash ? 
             startPage ? `number` == typeof startPage ? _hash(startPage) : startPage
             : 1 : startPage || 1, 
         label: startPage || 1 
-    })
-    
+    }))
     
     useImperativeHandle(ref, () => ({
         setPage: (p) => setCurrentPage(p),
-        getPage: (index) => _currentPage,
+        getPage: () => _currentPage,
         setProgress: (p) => progressController.current?.setProgress?.(p),
         getProgress: () => progressController.current?.getProgress?.() ?? 0,
-    }), [progressController.current])
-    
-    
-
-    /**
-     * @internal
-     * const _pageType = useMemo(() => startPage ? `number` === startPage, [breakLabel])
-     */
+    }), [_currentPage])
 
     const {
         style,
@@ -91,14 +92,22 @@ const Pagination = ({
         return (`number` === typeof p ? p : +(p as PaginationPageItem).label)
     }, [])
 
-    if ( !itemCount ) throw new Error(`"itemCount" prop is required`)
+    const safeItemCount = Number.isFinite(itemCount) && itemCount > 0 ? itemCount : 0
+    const safeItemsPerPage = Number.isFinite(itemsPerPage) && itemsPerPage > 0 ? itemsPerPage : 0
     
-    const totalPages = useMemo(() => Math.ceil(itemCount / itemsPerPage), [itemCount, itemsPerPage])
+    const totalPages = useMemo(() => {
+        if (safeItemCount <= 0 || safeItemsPerPage <= 0) return 0
+        return Math.ceil(safeItemCount / safeItemsPerPage)
+    }, [safeItemCount, safeItemsPerPage])
+
     const pages : PaginationPage[] = useMemo(() => {
+        if (totalPages <= 0) return []
 
         const _pages : PaginationPage[] = []
-        const prevs = Math.max( getPageValue(_currentPage) - (pageRange || 2), 1)
-        const nexts = Math.min( getPageValue(_currentPage) + (pageRange || 2), totalPages)
+        const currentVal = Math.min(Math.max(getPageValue(_currentPage), 1), totalPages)
+        const range = Math.max(0, pageRange ?? 2)
+        const prevs = Math.max(currentVal - range, 1)
+        const nexts = Math.min(currentVal + range, totalPages)
 
         if (prevs > 1) _pages.push({ id: hash ? _hash(1) : 1, label : 1 });
         if (prevs > 2) _pages.push({ id: -1, label: _breakLabel });
@@ -108,44 +117,64 @@ const Pagination = ({
 
         return _pages
 
-    }, [_currentPage])
+    }, [_currentPage, totalPages, pageRange, hash, _hash, _breakLabel, getPageValue])
 
     const handlePage = useCallback((_newPage: PaginationPage) => {
         const newPage = _newPage as PaginationPageItem
-        if ( +newPage.label < 1 || +newPage.label > totalPages ) return;
+        if ( totalPages <= 0 || +newPage.label < 1 || +newPage.label > totalPages ) return;
         setCurrentPage(newPage)
         onPageChange?.(newPage);
-    }, [itemCount, itemsPerPage, _currentPage])
+    }, [totalPages, onPageChange])
 
-    if ( pages.length <= 1 && ( ( renderOnZeroPageCount == undefined ? false : renderOnZeroPageCount ) === false ) ) return null
+    if ( (totalPages <= 0 || pages.length <= 1) && ( renderOnZeroPageCount !== true ) ) return null
+
+    const currentVal = getPageValue(_currentPage)
+    const rangeStart = safeItemCount > 0 && safeItemsPerPage > 0 ? (currentVal - 1) * safeItemsPerPage + 1 : 0
+    const rangeEnd = safeItemCount > 0 && safeItemsPerPage > 0 ? Math.min(currentVal * safeItemsPerPage, safeItemCount) : 0
     
-    return <Box ref={innerRef} as={`--pagination ${asDots === true ? `--as-dots` : ``} --pgt-${paginationStyle || PaginationStyle.Table} flex aic w:100% jcc ${className}`}>
+    return <Box
+        role="navigation"
+        aria-label="Pagination"
+        {...rest as any}
+        ref={innerRef}
+        style={style}
+        as={`--pagination ${asDots === true ? `--as-dots` : ``} --pgt-${paginationStyle || PaginationStyle.Table} flex aic w:100% jcc ${className}`.trim()}>
         <Box as={`flex flex:1 aic --pgt-btns`}>
-            {(pages.length > 1 ? pages : [{ id: 1, label: 1 }, { id: -1, label: _breakLabel }] as PaginationPage[]).map((page, index, items) => {
-                const isCurrent = (`string` == typeof page ? page : (page as PaginationPageItem).label) == getPageValue(_currentPage)
+            {(pages.length > 0 ? pages : [{ id: 1, label: 1 }] as PaginationPage[]).map((page, index) => {
+                const pageItem = page as PaginationPageItem
+                const pageLabel = `string` == typeof page ? page : pageItem.label
+                const isBreak = pageItem.id == -1
+                const isCurrent = !isBreak && pageLabel == currentVal
+                const hasProgress = asDots === true && progressBar === true && isCurrent
                 return <Button 
-                key={`--pg-${index}-${(page as PaginationPageItem).id}`}
-                disabled={(page as PaginationPageItem).id == -1 || getPageValue(_currentPage) == +(page as PaginationPageItem).label}
-                className={isCurrent ? `--current-page` : ``}
-                onClick={(ev) => handlePage(page)}>{
-                    asDots === true ? progressBar === true && isCurrent ? <ProgressBar ref={progressController} /> : ``
-                    : (`string` == typeof page ? page : (page as PaginationPageItem).label)}</Button>
+                type="button"
+                key={`--pg-${index}-${pageItem.id}`}
+                disabled={isBreak || isCurrent}
+                aria-current={isCurrent ? "page" : undefined}
+                aria-label={isBreak ? "More pages" : `Page ${pageLabel}`}
+                className={`${isCurrent ? `--current-page` : ``} ${hasProgress ? `--with-progress` : ``}`.trim()}
+                onClick={() => handlePage(page)}>{
+                    asDots === true ? hasProgress ? <ProgressBar ref={progressController} /> : ``
+                    : pageLabel}</Button>
             })}
         </Box>
         <Box as={`flex aic jcc flex:1 --pagination-label`}>
             {[
-                `Showing ${(getPageValue(_currentPage) - 1) * itemsPerPage + 1} - `,
-                `${Math.min(getPageValue(_currentPage) * itemsPerPage, itemCount)} of ${itemCount} items`
+                `Showing ${rangeStart} - `,
+                `${rangeEnd} of ${safeItemCount} items`
             ].join(` `)}
         </Box>
         <Box as={`--flex --aic --jce flex:1 --pgt-btns --pgt-nav`}>
             <Button 
-                disabled={getPageValue(_currentPage) <= 1}
-                onClick={(ev) => handlePage({ id: hash ? _hash(getPageValue(_currentPage) - 1) : getPageValue(_currentPage) - 1, label: getPageValue(_currentPage) - 1})}>{SVGIcons.chevronLeftOutline}</Button>
+                type="button"
+                aria-label={prevLabel || "Previous page"}
+                disabled={totalPages <= 1 || currentVal <= 1}
+                onClick={() => handlePage({ id: hash ? _hash(currentVal - 1) : currentVal - 1, label: currentVal - 1})}>{prevLabel || SVGIcons.chevronLeftOutline}</Button>
             <Button 
-                disabled={pages.length <= 1 || getPageValue(_currentPage) == getPageValue(pages[pages.length - 1])}
-                onClick={(ev) => handlePage({ id: hash ? _hash(getPageValue(_currentPage) + 1) : getPageValue(_currentPage) + 1, label: getPageValue(_currentPage) + 1})}>{SVGIcons.chevronRightOutline}</Button>
-                {/* onClick={(ev) => handlePage(getPageValue(_currentPage) - 1)}>{SVGIcons.chevronRightOutline}</Button> */}
+                type="button"
+                aria-label={nextLabel || "Next page"}
+                disabled={totalPages <= 1 || pages.length <= 1 || currentVal >= totalPages}
+                onClick={() => handlePage({ id: hash ? _hash(currentVal + 1) : currentVal + 1, label: currentVal + 1})}>{nextLabel || SVGIcons.chevronRightOutline}</Button>
         </Box>
     </Box>
 

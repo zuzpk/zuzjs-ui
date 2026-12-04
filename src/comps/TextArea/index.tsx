@@ -1,5 +1,6 @@
+"use client";
 import { useCommandActions } from '@zuzjs/hooks';
-import { Ref, useCallback, useEffect, useRef } from 'react';
+import { KeyboardEvent, Ref, useCallback, useEffect, useRef } from 'react';
 import { useBase } from '../../hooks';
 import { useTheme } from '../../hooks/useColorScheme';
 import { Variant } from '../../types/enums';
@@ -42,6 +43,8 @@ const TextArea = ({
     commands,
     name,
     onInput,
+    onKeyDown,
+    with: _with,
     cmd,
     renderDropdown,
     value: controlledValue,
@@ -54,16 +57,16 @@ const TextArea = ({
   const { variant: themeVariant } = useTheme(true)!
   const { style, className, rest } = useBase<"textarea">(pops);
 
-    const form = useFormActions()
-    const error = useFormFieldError(name)
-    const formValue = useFormFieldValue(name)
-    const setFieldValue = form?.setFieldValue
-    const deleteFieldValue = form?.deleteFieldValue
-    const inForm = Boolean(name && setFieldValue)
+  const form = useFormActions()
+  const error = useFormFieldError(name)
+  const formValue = useFormFieldValue(name)
+  const setFieldValue = form?.setFieldValue
+  const deleteFieldValue = form?.deleteFieldValue
+  const inForm = Boolean(name && setFieldValue)
 
   const updateFieldValue = (val: string) => {
-      if (inForm && name) setFieldValue?.(name, val);
-    }
+    if (inForm && name) setFieldValue?.(name, val);
+  }
 
   const {
     showDropdown,
@@ -78,10 +81,10 @@ const TextArea = ({
     ref: innerRef,
   });
 
-  // Resize function (no state → direct DOM update)
+  // Resize function (no state -> direct DOM update)
   const resizeTextArea = useCallback(() => {
     const textarea = innerRef.current;
-    if (!textarea || !autoResize) return;
+    if (!textarea || !autoResize || typeof window === 'undefined') return;
 
     // Cancel previous frame
     if (frameRef.current) {
@@ -91,17 +94,30 @@ const TextArea = ({
     // Schedule resize after paint
     frameRef.current = requestAnimationFrame(() => {
       textarea.style.height = 'auto';
-      let newHeight = textarea.scrollHeight;
+      const scrollHeight = textarea.scrollHeight;
+      let newHeight = scrollHeight;
+      let resolvedMax: number | null = null;
 
-      if (maxHeight) {
-        const max = parseInt(maxHeight.toString(), 10);
-        if (!isNaN(max)) {
-          newHeight = Math.min(newHeight, max);
+      if (maxHeight !== undefined) {
+        const computedMax = parseFloat(getComputedStyle(textarea).maxHeight);
+        if (!Number.isNaN(computedMax) && Number.isFinite(computedMax)) {
+          resolvedMax = computedMax;
+        } else {
+          const parsed = parseFloat(maxHeight.toString());
+          if (!Number.isNaN(parsed)) {
+            resolvedMax = parsed;
+          }
         }
       }
 
-      textarea.style.height = `${newHeight}px`;
-      textarea.style.overflowY = maxHeight && newHeight >= parseInt(maxHeight.toString(), 10) ? 'auto' : 'hidden';
+      if (resolvedMax !== null) {
+        newHeight = Math.min(scrollHeight, resolvedMax);
+        textarea.style.height = `${newHeight}px`;
+        textarea.style.overflowY = scrollHeight > resolvedMax ? 'auto' : 'hidden';
+      } else {
+        textarea.style.height = `${newHeight}px`;
+        textarea.style.overflowY = 'hidden';
+      }
     });
   }, [autoResize, maxHeight]);
 
@@ -113,13 +129,25 @@ const TextArea = ({
     resizeTextArea();
   };
 
+  const handleCombinedKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
+    handleKeyDown(e);
+    onKeyDown?.(e);
+  }, [handleKeyDown, onKeyDown]);
+
+  const mergedRef = useCallback((node: HTMLTextAreaElement | null) => {
+    innerRef.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) (ref as any).current = node;
+  }, [ref]);
+
   useEffect(() => {
-      if (innerRef.current && name && formValue !== undefined) {
-          if (innerRef.current.value !== String(formValue)) {
-              innerRef.current.value = String(formValue);
-          }
+    if (controlledValue === undefined && innerRef.current && name && formValue !== undefined) {
+      if (innerRef.current.value !== String(formValue)) {
+        innerRef.current.value = String(formValue);
+        resizeTextArea();
       }
-  }, [formValue, name]);
+    }
+  }, [controlledValue, formValue, name, resizeTextArea]);
 
   // Initial resize + controlled value change
   useEffect(() => {
@@ -144,33 +172,27 @@ const TextArea = ({
 
   useEffect(() => {
     return () => {
-        if (inForm && name) deleteFieldValue?.(name);
+      if (inForm && name) deleteFieldValue?.(name);
     };
   }, [deleteFieldValue, inForm, name]);
-
-  // console.log(style)
-
-  //TODO: TRANSITION -> fx style is not being passed to <Box /> and textarea is missing fx
 
   return (
     <Box as="rel --flex w-full">
       <textarea
         name={name}
-        className={`--input --no-focus --textarea --${variant || themeVariant || Variant.Medium} flex ${className}`.trim()}
+        aria-invalid={Boolean(error)}
+        className={`--input --no-focus --textarea --${variant || themeVariant || Variant.Medium} ${error ? '--has-error' : ''} flex ${className}`.trim()}
         style={{
           ...style,
           resize,
           height: autoResize ? 'auto' : style?.height,
-          overflow: 'hidden', // Always hidden unless maxHeight hit
-          transition: autoResize ? 'none' : undefined, // Remove transition flicker
+          maxHeight: maxHeight !== undefined ? (typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight) : style?.maxHeight,
+          overflowY: autoResize && !maxHeight ? 'hidden' : style?.overflowY,
+          transition: autoResize ? 'none' : style?.transition,
         }}
-        onKeyDown={handleKeyDown}
+        onKeyDown={handleCombinedKeyDown}
         onInput={handleInput}
-        ref={(node) => {
-          innerRef.current = node;
-          if (typeof ref === 'function') ref(node);
-          else if (ref) ref.current = node;
-        }}
+        ref={mergedRef}
         value={controlledValue}
         defaultValue={defaultValue}
         {...rest}

@@ -32,6 +32,7 @@ export const ToastDefaultTitle : dynamic = {
   success : "Action Successful",
   error : "Something Went Wrong",
   warn : "Heads Up",
+  promise : "Processing...",
   default : "Notice"
 }
 

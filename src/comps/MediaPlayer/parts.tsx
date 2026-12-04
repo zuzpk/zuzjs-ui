@@ -1,3 +1,4 @@
+"use client";
 import { ReactNode } from "react";
 import Box from "../Box";
 import Button from "../Button";
@@ -22,15 +23,15 @@ const makeIcon = (ico: string | ReactNode) => {
 
 // STAGE (Video/Cover Art)
 export const Stage = () => {
-    const { mediaRef, state, controls, mode } = useMediaPlayerContext();
+    const { mediaRef, state, controls, mode, autoPlay } = useMediaPlayerContext();
     
     return (
         <Box as={`--mediaplayer-stage rel --mode-${mode}`}>
             {/* Render video only if mode is video, else keep audio hidden */}
             {mode === 'video' ? (
-                <video ref={mediaRef as any} className="fill" onClick={controls.togglePlay} />
+                <video ref={mediaRef as any} className="fill" autoPlay={autoPlay} onClick={controls.togglePlay} />
             ) : (
-                <audio ref={mediaRef as any} />
+                <audio ref={mediaRef as any} autoPlay={autoPlay} />
             )}
             
             {state.isLoading && (
@@ -45,10 +46,11 @@ export const Stage = () => {
 // --- TRACK INFO ---
 export const TrackInfo = () => {
     const { state, defaultArtist, defaultTitle, defaultCover } = useMediaPlayerContext();
+    const coverUrl = state.currentItem?.cover || defaultCover;
     
     return (
         <Box as="--track-info flex aic">
-            <Image src={state.currentItem?.cover || defaultCover || ``} as="--track-cover" />
+            {coverUrl ? <Image src={coverUrl} as="--track-cover" /> : null}
             <Box as="flex cols">
                 <Box as="--track-title">{state.currentItem?.title || defaultTitle || `Choose Track`}</Box>
                 <Box as="--track-artist">{state.currentItem?.artist || defaultArtist || `...`}</Box>
@@ -61,12 +63,12 @@ export const TrackInfo = () => {
 export const Controls = () => {
     const { state, controls, icons } = useMediaPlayerContext();
     return (
-        <Box as="--mediaplayer-controls flex aic">
-            <Button onClick={controls.prev} as="--prev">{makeIcon(icons?.prev ?? SVGIcons.prev)}</Button>
-            <Button onClick={controls.togglePlay} as="--play-pause">
+        <Box as="--mediaplayer-controls flex aic">
+            <Button type="button" aria-label="Previous track" onClick={controls.prev} as="--prev">{makeIcon(icons?.prev ?? SVGIcons.prev)}</Button>
+            <Button type="button" aria-label={state.isPlaying ? "Pause" : "Play"} onClick={controls.togglePlay} as="--play-pause">
                 {makeIcon(state.isPlaying ? icons?.pause ?? SVGIcons.pause : icons?.play ?? SVGIcons.play)}
             </Button>
-            <Button onClick={controls.next} as="--next">{makeIcon(icons?.next ?? SVGIcons.next)}</Button>
+            <Button type="button" aria-label="Next track" onClick={controls.next} as="--next">{makeIcon(icons?.next ?? SVGIcons.next)}</Button>
         </Box>
     );
 };
@@ -75,7 +77,7 @@ export const Controls = () => {
 
 // --- PROGRESS BAR ---
 export const Progress = () => {
-    const { state, controls, mediaRef } = useMediaPlayerContext();
+    const { state, controls } = useMediaPlayerContext();
     
     // Calculate current time in seconds for display
     const currentTime = (state.progress * (state.duration || 0));
@@ -84,12 +86,11 @@ export const Progress = () => {
         <Box as="--track-progress flex aic">
             <Box as="--track-current-duration">{formatTime(currentTime)}</Box>
             <Slider
-                value={state.progress} 
-                onClick={(e: any) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const percent = (e.clientX - rect.left) / rect.width;
-                    controls.seek(percent);
-                }} 
+                min={0}
+                max={1}
+                value={state.progress}
+                onChange={controls.seek}
+                aria-label="Seek"
             />
             <Box as="--track-total-duration">{formatTime(state.duration)}</Box>
         </Box>
@@ -101,16 +102,20 @@ export const Volume = () => {
     const { state, controls, icons } = useMediaPlayerContext();
     return (
         <Box as="--volume-control flex aic gap:8 w:120">
-            <Button onClick={() => controls.setIsMuted()}>
+            <Button
+                type="button"
+                aria-label={state.isMuted ? "Unmute" : "Mute"}
+                onClick={() => controls.setIsMuted()}
+            >
                 {makeIcon(state.isMuted ? icons?.volumeMute ?? SVGIcons.volumeMute : icons?.volumeHigh ?? SVGIcons.volumeHigh)}
             </Button>
             <Slider 
+                min={0}
+                max={1}
                 value={state.volume} 
                 className="h:3 flex:1"
-                onClick={(e: any) => {
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    controls.setVolume((e.clientX - rect.left) / rect.width);
-                }}
+                onChange={controls.setVolume}
+                aria-label="Volume"
             />
         </Box>
     );

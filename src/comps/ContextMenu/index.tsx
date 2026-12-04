@@ -1,6 +1,7 @@
+"use client";
 import { useAnchorPosition } from "@zuzjs/hooks";
-import { createElement, Fragment, Ref, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFx } from "../../hooks";
+import { createElement, Fragment, Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFx, useIsomorphicLayoutEffect } from "../../hooks";
 import useBase from "../../hooks/useBase";
 import { BoxProps, ORIGIN, TRANSITION_CURVES, TRANSITIONS } from "../../types";
 import Box from "../Box";
@@ -51,6 +52,7 @@ const ContextMenu = ({
         arrowAlign: forcedArrowAlign,
         width,
         when: isVisible,
+        onClose,
         items: _items, header, footer, 
         origin :  preferredAnchor = ORIGIN.TopRight, 
         ...pops 
@@ -169,7 +171,7 @@ const ContextMenu = ({
         setItems(_items || []);
     }, [_items]);
 
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         if (!isPositioned || !visible) return;
         resolveArrowPlacement();
     }, [isPositioned, visible, position.left, position.top, resolveArrowPlacement]);
@@ -186,14 +188,14 @@ const ContextMenu = ({
         window.addEventListener("resize", update);
         window.addEventListener("scroll", update, true);
 
-        const observer = new ResizeObserver(update);
-        if (submenuRef.current) observer.observe(submenuRef.current);
+        const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+        if (observer && submenuRef.current) observer.observe(submenuRef.current);
 
         return () => {
             window.cancelAnimationFrame(raf);
             window.removeEventListener("resize", update);
             window.removeEventListener("scroll", update, true);
-            observer.disconnect();
+            observer?.disconnect();
         };
     }, [activeSubmenuIndex, visible, updateSubmenuPosition]);
 
@@ -201,7 +203,13 @@ const ContextMenu = ({
         className,
         style,
         rest
-    } = useBase(pops);
+    } = useBase({ ...pops, as });
+
+    const setMenuRef = useCallback((node: HTMLDivElement | null) => {
+        (targetRef as { current: HTMLElement | null }).current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref && typeof ref === "object") (ref as { current: HTMLDivElement | null }).current = node;
+    }, [ref, targetRef]);
 
 
     const contextAnimation = useFx({
@@ -229,7 +237,8 @@ const ContextMenu = ({
     
     return <>
         <Box
-            ref={targetRef as Ref<HTMLDivElement>}
+            ref={setMenuRef}
+            role="menu"
             onMouseLeave={(e: any) => {
                 const next = e.relatedTarget as Node | null;
                 if (next && submenuRef.current?.contains(next)) return;
@@ -242,7 +251,8 @@ const ContextMenu = ({
                 ...contextAnimation.style,
                 top: position.top,
                 left: position.left,
-                visibility: isPositioned ? `visible` : `hidden`,
+                visibility: isPositioned && visible ? `visible` : `hidden`,
+                pointerEvents: visible ? `auto` : `none`,
                 transformOrigin: calculatedAnchor,
                 width,
             }}
@@ -280,6 +290,7 @@ const ContextMenu = ({
 
         {activeSubmenuItems ? <Box
             ref={submenuRef as Ref<HTMLDivElement>}
+            role="menu"
             onMouseLeave={() => setActiveSubmenuIndex(null)}
             onMouseEnter={() => {
                 if (activeSubmenuIndex !== null) {
@@ -295,6 +306,7 @@ const ContextMenu = ({
                 left: submenuPosition.left,
                 position: "fixed",
                 visibility: isPositioned && visible ? `visible` : `hidden`,
+                pointerEvents: visible ? `auto` : `none`,
                 width,
             }}>
             {activeSubmenuItems.map((item, index) => {

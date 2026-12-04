@@ -6,10 +6,15 @@ $alert-types: (
         bg: #7f1d1d,
         color: #fff,
     ),
+    critical-outline: (
+        bg: transparent,
+        color: #b91c1c,
+        border: #ef4444,
+    ),
     default: (
         bg: var(--surface),
         color: var(--text-primary),
-        border: 1px var(--border-primary),
+        border: var(--border-primary),
     ),
     draft: (
         bg: color-mix(in srgb, #94a3b8 14%, var(--surface)),

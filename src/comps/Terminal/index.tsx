@@ -1,4 +1,5 @@
-import { KeyboardEvent, Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+"use client";
+import { KeyboardEvent, Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTheme } from "../../hooks/useColorScheme";
 import { Variant } from "../../types";
 import Box from "../Box";
@@ -33,6 +34,7 @@ const Terminal = ({
     welcomeMessage = "Welcome to Zuz Terminal v1.0.0", 
     prompt = "zuz ~ ",
     variant,
+    autoFocus = false,
     ...props 
 }: TerminalProps & {
     ref?: Ref<TerminalHandler>
@@ -52,43 +54,51 @@ const Terminal = ({
         }
     }, [history]);
 
-    const write = (line: TerminalLine | string) => {
-        const newLine: TerminalLine = typeof line === 'string' 
-            ? { type: 'output' as const, content: line } // Use 'as const' here
-            : line;
-
+    const appendHistory = useCallback((line: TerminalLine) => {
         setHistory(prev => {
-            const updated = [...prev, newLine];
+            const updated = [...prev, line];
             return updated.length > 1000 ? updated.slice(-1000) : updated;
         });
-    };
+    }, []);
 
-    const clear = () => setHistory([]);
+    const write = useCallback((line: TerminalLine | string) => {
+        const newLine: TerminalLine = typeof line === 'string' 
+            ? { type: 'output' as const, content: line }
+            : line;
+
+        appendHistory(newLine);
+    }, [appendHistory]);
+
+    const clear = useCallback(() => setHistory([]), []);
     
     useImperativeHandle(ref, () => ({
         write,
         clear
-    }));
+    }), [write, clear]);
 
-    const processCommand = async (input: string) => {
-        const [cmd, ...args] = input.split(" ");
+    const processCommand = async (rawInput: string) => {
+        const [cmd, ...args] = rawInput.trim().split(/\s+/);
         const commandKey = cmd.toLowerCase();
 
-        // 1. Check direct commands object
-        if (commands && commands[commandKey]) {
+        // 1. Check direct commands object safely (avoid prototype chain lookup)
+        if (
+            commands &&
+            Object.prototype.hasOwnProperty.call(commands, commandKey) &&
+            typeof commands[commandKey] === 'function'
+        ) {
             return await commands[commandKey](args);
         }
 
         // 2. Fallback to onCommand prop
         if (onCommand) {
-            return await onCommand(input);
+            return await onCommand(rawInput);
         }
 
         return `command not found: ${cmd}`;
     };
 
     const parseAnsi = (text: string) => {
-        const pattern = /\u001b\[(\d+)m/g;
+        const pattern = /\u001b\[([0-9;]+)m/g;
         const segments: { text: string; color?: string; bold?: boolean }[] = [];
         
         const colorMap: Record<string, string> = {
@@ -113,14 +123,18 @@ const Terminal = ({
                 segments.push({ text: part, color: currentColor, bold: isBold });
             }
 
-            const code = match[1];
-            if (code === "0") { 
-                currentColor = "#d4d4d4"; 
-                isBold = false; 
-            } else if (code === "1") { 
-                isBold = true; 
-            } else if (colorMap[code]) { 
-                currentColor = colorMap[code]; 
+            const codes = match[1].split(";");
+            for (const code of codes) {
+                if (code === "0") { 
+                    currentColor = "#d4d4d4"; 
+                    isBold = false; 
+                } else if (code === "1") { 
+                    isBold = true; 
+                } else if (code === "22") {
+                    isBold = false;
+                } else if (colorMap[code]) { 
+                    currentColor = colorMap[code]; 
+                }
             }
             
             lastIndex = pattern.lastIndex;
@@ -150,37 +164,44 @@ const Terminal = ({
         }
 
         // Standard fallback for simple strings
-        return <Span style={{ 
-                color: type === 'error' ? '#ff5f56' : 
-                    type === 'command' ? '#00ff00' : '#d4d4d4' 
-            }}>{content}</Span>;
+        const color = type === 'error'
+            ? '#ff5f56'
+            : type === 'success'
+                ? '#27c93f'
+                : type === 'command'
+                    ? '#00ff00'
+                    : '#d4d4d4';
+        return <Span style={{ color }}>{content}</Span>;
     };
 
     const handleKeyDown = async (e: KeyboardEvent<HTMLInputElement>) => {
         if (e.key === "Enter" && input.trim()) {
             const cmd = input.trim();
-            const newHistory: TerminalLine[] = [...history, { type: 'command', content: `${prompt}${cmd}` }];
             
             setInput(""); // Clear input immediately
-            setHistory(newHistory);
+            appendHistory({ type: 'command', content: `${prompt}${cmd}` });
 
-            const result = await processCommand(cmd);
-            setHistory(prev => [...prev, { type: 'output', content: result }]);
-            // if (onCommand) {
-            //     try {
-            //         const result = await onCommand(cmd);
-            //         setHistory(prev => [...prev, { type: 'output', content: result }]);
-            //     } catch (err) {
-            //         setHistory(prev => [...prev, { type: 'error', content: String(err) }]);
-            //     }
-            // }
+            try {
+                const result = await processCommand(cmd);
+                appendHistory({ type: 'output', content: String(result ?? '') });
+            } catch (err) {
+                const message = err instanceof Error ? err.message : String(err);
+                appendHistory({ type: 'error', content: message });
+            }
         }
+    };
+
+    const handleContainerClick = () => {
+        if (typeof window !== "undefined" && window.getSelection()?.toString()) {
+            return;
+        }
+        inputRef.current?.focus();
     };
 
     return (
         <Box 
-            as={`--zuz-terminal --${variant || themeVariant || Variant.Medium} flex cols ${props.className}`}
-            onClick={() => inputRef.current?.focus()}>
+            as={`--zuz-terminal --${variant || themeVariant || Variant.Medium} flex cols ${props.className || ''}`.trim()}
+            onClick={handleContainerClick}>
                 
             {/* Scrollable Area */}
             <Box ref={scrollRef} className={`--terminal-log`}>
@@ -199,7 +220,7 @@ const Terminal = ({
                 <Input
                     ref={inputRef}
                     className="--zuz-term-input"
-                    autoFocus
+                    autoFocus={autoFocus}
                     value={input}
                     variant={variant || themeVariant || Variant.Medium}
                     onChange={(e) => setInput(e.target.value)}
@@ -209,5 +230,7 @@ const Terminal = ({
         </Box>
     );
 };
+
+Terminal.displayName = `Zuz.Terminal`;
 
 export default Terminal;

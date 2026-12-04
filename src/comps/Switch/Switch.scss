@@ -14,13 +14,21 @@
     --switch-knob-shadow-size: 2px;
 }
 
+[color-scheme="dark"] {
+    body {
+        --switch-unchecked: rgba(255, 255, 255, 0.25);
+    }
+}
+
 .--switch{
 
-    &.--md{
-        --switch-height: 20px;
-        --switch-width: 36px;
-        --switch-knob-size: 16px;
-        --switch-knob-left-on: 16px;
+    &.--xs{
+        --switch-height: 14px;
+        --switch-width: 26px;
+        --switch-knob-size: 10px;
+        --switch-knob-left: 2px;
+        --switch-knob-top: 2px;
+        --switch-knob-left-on: 12px;
     }
     &.--sm{
         --switch-height: 10px;
@@ -28,6 +36,39 @@
         --switch-knob-size: 16px;
         --switch-knob-left: 0px;
         --switch-knob-top: -3px;
+        --switch-knob-left-on: 18px;
+    }
+    &.--md{
+        --switch-height: 20px;
+        --switch-width: 36px;
+        --switch-knob-size: 16px;
+        --switch-knob-left: 2px;
+        --switch-knob-top: 2px;
+        --switch-knob-left-on: 16px;
+    }
+    &.--lg{
+        --switch-height: 28px;
+        --switch-width: 50px;
+        --switch-knob-size: 24px;
+        --switch-knob-left: 2px;
+        --switch-knob-top: 2px;
+        --switch-knob-left-on: 22px;
+    }
+    &.--xl{
+        --switch-height: 32px;
+        --switch-width: 58px;
+        --switch-knob-size: 28px;
+        --switch-knob-left: 2px;
+        --switch-knob-top: 2px;
+        --switch-knob-left-on: 26px;
+    }
+    &.--xxl{
+        --switch-height: 38px;
+        --switch-width: 68px;
+        --switch-knob-size: 34px;
+        --switch-knob-left: 2px;
+        --switch-knob-top: 2px;
+        --switch-knob-left-on: 30px;
     }
 
     height: var(--switch-height);
@@ -36,13 +77,21 @@
     min-width: var(--switch-width) !important;
     max-height: var(--switch-height);
     max-width: var(--switch-width);
+    border-radius: 50px;
     
     cursor: pointer;
     input[type=checkbox]{
         z-index: 0;
-        left: 10px;
-        top: 10px;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
         opacity: 0;
+        cursor: inherit;
+    }
+    &:has(input:focus-visible){
+        outline: 2px solid var(--primary, var(--blue-500, currentColor));
+        outline-offset: 2px;
     }
     &:before{
         content: "";

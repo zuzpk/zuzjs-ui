@@ -1,8 +1,8 @@
-"use client"
-import { PubSub, uuid } from "@zuzjs/core";
+"use client";
+import { PubSub } from "@zuzjs/core";
 import { FC, forwardRef, JSX, Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useBase } from "../../hooks";
-import { animationProps, dynamic, TRANSITION_CURVES, TRANSITIONS } from "../../types";
+import { animationProps, BoxProps, dynamic, TRANSITION_CURVES, TRANSITIONS } from "../../types";
 import Box from "../Box";
 import Pagination from "../Pagination";
 import { PaginationController, PaginationStyle } from "../Pagination/types";
@@ -35,7 +35,7 @@ import type { Column, TableController, TableProps, TableSortCallback } from "./t
 const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
 
     const { 
-        schema, 
+        schema = [], 
         rows, 
         rowCount,
         rowsPerPage,
@@ -49,7 +49,7 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
         selectableRows,
         hoverable,
         sortBy,
-        loading: _loading,
+        loading,
         loadingRowCount,
         loadingMessage,
         spinner,
@@ -62,6 +62,10 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
         onRowContextMenu,
         ...pops 
     } = props
+
+    const safeRows = rows ?? [];
+    const firstSchemaId = schema[0]?.id ?? 'empty';
+
     const _pagination = useRef<PaginationController>(null)
     const _schemaParsed = useMemo(() => schema.reduce((prev, c: Column<T>) => {
         prev[c.id] = {
@@ -70,53 +74,58 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
             ...(c.maxW && { maxWidth: c.maxW }),
             ...(c.minW && { minWidth: c.minW }),
             ...(c.h && { height: c.h }),
-            ...(c.maxH && { maxHeight:c.maxH }),
+            ...(c.maxH && { maxHeight: c.maxH }),
             ...(c.minH && { minHeight: c.minH }),
         }
-        // prev.push(c.id.toString())
         return prev
     }, {} as dynamic), [schema])
-    const _cols = useMemo(() => Object.keys(_schemaParsed), [schema])
-    const _header = useMemo(() => header == undefined ? true : header, [header])
+    const _cols = useMemo(() => Object.keys(_schemaParsed), [_schemaParsed])
+    const _header = useMemo(() => header === undefined ? true : header, [header])
     const {
         style,
         className,
         rest
-    } = useBase(pops)
+    } = useBase<"div">(pops)
     const _tableRef = useRef<HTMLDivElement>(null)
     const pubsub = useMemo(() => new PubSub(), [])
-    const rowKeys = useRef(rows.map(() => uuid(8)));
     const [_sortBy, setSortBy] = useState<string | null>(sortBy || null)
-    // const [ _loading, _setLoading ] = useState(loading || false)
-    // const _loading = useRef<boolean>(loading || false)
-    const [ _loadingMessage, _setLoadingMessage ] = useState(loadingMessage || `loading`)
-    const isEmpty = useMemo(() => !_loading && rows && rows.length == 0, [_loading, rows])
+    const [_sortDir, setSortDir] = useState<number>(1)
+    const [_loading, _setLoading] = useState<boolean>(Boolean(loading))
+    const _loadingMessage = loadingMessage ?? `loading`
+    const isEmpty = useMemo(() => !_loading && safeRows.length === 0, [_loading, safeRows.length])
+
+    useEffect(() => {
+        if (loading !== undefined) {
+            _setLoading(loading)
+        }
+    }, [loading])
+
+    useEffect(() => {
+        if (sortBy !== undefined) {
+            setSortBy(sortBy || null)
+        }
+    }, [sortBy])
 
     const renderEmpty = useCallback(() => {
         if ( emptyMessage ){
-            if ( typeof emptyMessage == `function` ){
+            if ( typeof emptyMessage === `function` ){
                 const Empty = emptyMessage as FC
                 return <Empty />
             }
             return emptyMessage
         }
         return <Text as={`tac s:18 mt:75`}>No Record Found</Text>
-    }, [_loading, rows])
+    }, [emptyMessage])
 
-    useEffect(() => {
-        if ( rows.length && !rowKeys.current ) rowKeys.current = rows.map(() => uuid(8)); // Update only when rows change
-    }, [rows]);
-
-    // useEffect(() => {
-    //     if ( loading != undefined && loading != _loading ) _setLoading(loading)
-    // }, [loading])
-
-    const handleSort : TableSortCallback = (col, dir) => {
+    const handleSort : TableSortCallback = useCallback((col, dir) => {
         setSortBy(col)
+        setSortDir(dir)
         onSort?.(col, dir)
-    }
+    }, [onSort])
 
-    const possiblePage = (rowCount || (rows ? rows.length : 0)) / (rowsPerPage || 10)
+    const totalItems = rowCount ?? safeRows.length
+    const perPage = rowsPerPage || 10
+    const possiblePage = totalItems / perPage
 
     const _paginated = useMemo(() => (showPaginationOnZeroPageCount || (possiblePage > 1)) ? <Pagination
         hash={paginationHash}
@@ -125,27 +134,32 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
         onPageChange={onPageChange}
         paginationStyle={PaginationStyle.Table}
         startPage={currentPage}
-        itemCount={rowCount || (rows ? rows.length : 0)}
-        itemsPerPage={rowsPerPage || 10}
-    /> : null, [currentPage, rowCount])
+        itemCount={totalItems}
+        itemsPerPage={perPage}
+    /> : null, [showPaginationOnZeroPageCount, possiblePage, paginationHash, onPageChange, currentPage, totalItems, perPage])
 
     useImperativeHandle(ref, () => ({
         setLoading( mod: boolean ){
-            // _setLoading(mod)
-            // _loading.current = mod
+            _setLoading(mod)
         }
-    }))
+    }), [])
 
-    return <Box as={`--table ${(hoverable ?? true) ? `--hoverable` : ``} flex cols rel ${className}`} ref={_tableRef}>
-        {_header == true && <TRow 
+    return <Box
+        role="table"
+        {...(rest as BoxProps)}
+        style={style}
+        className={`--table ${(hoverable ?? true) ? `--hoverable` : ``} flex cols rel ${className}`.trim()}
+        ref={_tableRef}>
+        {_header === true && <TRow 
             sortBy={_sortBy}
+            sortDir={_sortDir}
             onSort={handleSort} 
             tableRef={_tableRef} 
             pubsub={pubsub} 
             selectable={selectableRows} 
             index={-1} 
             schema={schema} 
-            loading={true}
+            loading={false}
             styles={_schemaParsed}  /> }
 
         {_loading && <Box as={`center-x flex aic --table-spinner`}>
@@ -153,8 +167,8 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
             {_loadingMessage && <Text as={`--table-loading-message`}>{_loadingMessage}</Text>}
         </Box>}
 
-        {_loading && Array(loadingRowCount || 5).fill({}).map((row, index) => <TRow 
-            key={`--trow-loading-${index}-${schema[0].id}`} 
+        {_loading && Array(loadingRowCount || 5).fill(null).map((_, index) => <TRow 
+            key={`--trow-loading-${index}-${firstSchemaId}`} 
             tableRef={_tableRef}
             index={index}
             pubsub={pubsub}
@@ -164,8 +178,8 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
             animate={animateRows} 
             onRowClick={onRowClick}
             />)}    
-        {!_loading && rows && rows.map((row, index: number) => <TRow 
-            key={`--trow-${rowKeys.current[index] || index}-${schema[0].id}`} 
+        {!_loading && safeRows.map((row, index: number) => <TRow 
+            key={`--trow-${(row as dynamic)?.id ?? index}-${firstSchemaId}`} 
             tableRef={_tableRef}
             pubsub={pubsub}
             loading={false}
@@ -178,7 +192,7 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
             onRowClick={onRowClick}
             rowClassName={rowClassName}
             selectable={selectableRows}
-            selected={selectedRows?.includes((row as dynamic).id)}
+            selected={selectedRows?.includes((row as dynamic)?.id)}
             onSelect={onRowSelectToggle}
             onContextMenu={onRowContextMenu} />)}
         {isEmpty && renderEmpty()}
@@ -187,8 +201,8 @@ const Table = <T, >(props: TableProps<T>, ref: Ref<TableController>) => {
             {...( animateRows ? { fx: {
                 transition: TRANSITIONS.SlideInBottom,
                 curve: TRANSITION_CURVES.EaseInOut,
-                delay: .02 * (rows.length + 1),
-                when: !_loading && rows && pagination && _paginated != null
+                delay: .02 * (safeRows.length + 1),
+                when: !_loading && Boolean(pagination) && _paginated != null
             } as animationProps} : {} )}
             as={`--row flex aic --row-footer`}>{_paginated}</Box>}
     </Box>

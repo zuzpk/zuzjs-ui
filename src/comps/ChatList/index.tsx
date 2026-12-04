@@ -1,5 +1,7 @@
+"use client";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChatBubble, Flex } from "..";
+import ChatBubble from "../ChatBubble";
+import Flex from "../Flex";
 import Box from "../Box";
 import Button from "../Button";
 import { BubbleProps } from "../ChatBubble/types";
@@ -43,6 +45,7 @@ const ChatList = memo(({
     const hasInitialAutoScrolledRef = useRef(false);
     const isAtBottomRef = useRef(true);
     const requestedTopRef = useRef(false);
+    const scrollRafRef = useRef<number | null>(null);
     
     const [unreadCount, setUnreadCount] = useState(0);
     const [shouldShowUnread, setShouldShowUnread] = useState(false);
@@ -62,7 +65,11 @@ const ChatList = memo(({
     }, [bottomThreshold]);
 
     const scrollToBottom = useCallback((container: HTMLDivElement) => {
-        requestAnimationFrame(() => {
+        if (scrollRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+            cancelAnimationFrame(scrollRafRef.current);
+        }
+        scrollRafRef.current = requestAnimationFrame(() => {
+            scrollRafRef.current = null;
             if (typeof container.scrollTo === "function") {
                 container.scrollTo({
                     top: container.scrollHeight,
@@ -74,19 +81,28 @@ const ChatList = memo(({
         });
     }, [smoothScroll]);
 
+    useEffect(() => {
+        return () => {
+            if (scrollRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+                cancelAnimationFrame(scrollRafRef.current);
+                scrollRafRef.current = null;
+            }
+        };
+    }, []);
+
     const getDateMeta = useCallback((timeStamp?: number) => {
-        const ts = timeStamp || Date.now();
-        const d = new Date(ts);
+        if (timeStamp === undefined) return null;
+        const d = new Date(timeStamp);
         const now = new Date();
         const y = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-        const dayDiff = Math.floor((y.getTime() - t.getTime()) / 86400000);
+        const dayDiff = Math.round((y.getTime() - t.getTime()) / 86400000);
         const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 
         const labels = mergedDateLabels;
 
         const label = formatDateLabel
-            ? formatDateLabel(ts, { date: d, dayDiff, locale, labels })
+            ? formatDateLabel(timeStamp, { date: d, dayDiff, locale, labels })
             : dayDiff === 0
                 ? labels.today
                 : dayDiff === 1
@@ -104,11 +120,11 @@ const ChatList = memo(({
             const prevDateMeta = prev
                 ? getDateMeta(prev.timeStamp)
                 : null;
-            const showDate = i === 0 || currentDateMeta.key !== prevDateMeta?.key;
-            const showArrow = i === 0 || prev?.side !== m.side || currentDateMeta.key !== prevDateMeta?.key;
+            const showDate = Boolean(currentDateMeta && (i === 0 || currentDateMeta.key !== prevDateMeta?.key));
+            const showArrow = i === 0 || prev?.side !== m.side || currentDateMeta?.key !== prevDateMeta?.key;
 
             const rows: ListItem[] = [];
-            if (showDate) {
+            if (showDate && currentDateMeta) {
                 rows.push(
                     <Box key={`date-${currentDateMeta.key}-${i}`} as={`--chat-date flex aic jcc p:8,0`}>
                         <Text as={`s:xs dim-50`}>{currentDateMeta.label}</Text>
@@ -118,7 +134,7 @@ const ChatList = memo(({
 
             rows.push(
                 <ChatBubble
-                    key={m.id || i}
+                    key={m.id ?? i}
                     {...m}
                     arrow={m.arrow ?? arrow ?? showArrow}
                     avatarType={avatarType}
@@ -129,7 +145,7 @@ const ChatList = memo(({
 
             return rows;
         });
-    }, [messages, getDateMeta]);
+    }, [messages, getDateMeta, arrow, avatarType, hideAvatar, hideName]);
 
     const listItems = useMemo<ListItem[]>(() => {
         if (!typing) return renderedMessages;
@@ -153,12 +169,13 @@ const ChatList = memo(({
         if (!autoScroll || hasInitialAutoScrolledRef.current || messages.length === 0) return;
 
         let cancelled = false;
+        let rafId: number | null = null;
 
         const ensureInitialScroll = () => {
             if (cancelled) return;
             const container = getScrollElement();
             if (!container) {
-                requestAnimationFrame(ensureInitialScroll);
+                rafId = requestAnimationFrame(ensureInitialScroll);
                 return;
             }
 
@@ -173,6 +190,9 @@ const ChatList = memo(({
 
         return () => {
             cancelled = true;
+            if (rafId !== null && typeof cancelAnimationFrame === "function") {
+                cancelAnimationFrame(rafId);
+            }
         };
     }, [autoScroll, messages.length, getScrollElement, scrollToBottom]);
 
@@ -292,21 +312,6 @@ const ChatList = memo(({
             </Flex>
         )}
     </Flex>
-}, (prevProps: ChatListProps, nextProps: ChatListProps) => {
-    // Custom comparison for memo: only re-render if message count changes significantly
-    // or if props other than messages change
-    return (
-        prevProps.messages.length === nextProps.messages.length &&
-        prevProps.autoScroll === nextProps.autoScroll &&
-        prevProps.smoothScroll === nextProps.smoothScroll &&
-        prevProps.bottomThreshold === nextProps.bottomThreshold &&
-        prevProps.onScrollTop === nextProps.onScrollTop &&
-        prevProps.typing === nextProps.typing &&
-        prevProps.locale === nextProps.locale &&
-        prevProps.formatDateLabel === nextProps.formatDateLabel &&
-        prevProps.dateLabels?.today === nextProps.dateLabels?.today &&
-        prevProps.dateLabels?.yesterday === nextProps.dateLabels?.yesterday
-    );
 });
 
 ChatList.displayName = 'Zuz.ChatList';

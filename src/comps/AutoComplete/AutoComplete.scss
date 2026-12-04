@@ -165,7 +165,7 @@ body {
 
             .--list{
                 li {
-                    padding: calc( var(--padding-#{$size}-x) / 1.5) calc( var(--padding-#{$size}-y) / 1.5);
+                    padding: calc( var(--padding-#{$size}-y) / 1.5) calc( var(--padding-#{$size}-x) / 1.5);
                     border-radius: var(--radius-#{$size});
                 }
             }

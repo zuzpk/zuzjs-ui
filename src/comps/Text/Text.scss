@@ -1,5 +1,6 @@
 /* Core setup - Ensure container allows character movement */
 .--text-fx {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
 }
@@ -106,6 +107,13 @@
     animation: zuz-glitch-split 3s infinite linear alternate-reverse;
 }
 
+@keyframes zuz-glitch-main {
+    0%, 92%, 100% { transform: translate(0); }
+    94% { transform: translate(-1px, 1px); }
+    96% { transform: translate(1px, -1px); }
+    98% { transform: translate(-1px, 0); }
+}
+
 @keyframes zuz-glitch-split {
     0% { clip-path: inset(10% 0 30% 0); }
     20% { clip-path: inset(60% 0 10% 0); }
@@ -195,4 +203,20 @@
     60% { content: '0'; }
     80% { content: 'X'; }
     100% { opacity: var(--target-opacity, 1); transform: translateY(0); filter: blur(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .--text-fx,
+    .--text-fx .--fx-char,
+    .--text-fx .--fx-char::before,
+    .--text-fx .--fx-char::after,
+    .--text-fx:has(.--fx-typewriter)::after {
+        animation: none !important;
+        transition: none !important;
+        transform: none !important;
+        filter: none !important;
+        clip-path: none !important;
+        opacity: var(--target-opacity, 1) !important;
+        visibility: visible !important;
+    }
 }

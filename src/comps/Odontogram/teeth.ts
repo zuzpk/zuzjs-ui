@@ -22,11 +22,14 @@ const BY_NAME = new Map<string, Tooth>(TEETH.map((t) => [normalise(t.name), t]))
  * Resolve an id (18), label ("18") or name ("Upper right third molar") to a
  * tooth id. Returns null when nothing matches.
  */
-export function resolveToothId(input: unknown): ToothId | null {
+export function resolveToothId(input: unknown, seen?: Set<object>): ToothId | null {
   if (input == null) return null;
   if (typeof input === "number") return BY_ID.has(input) ? (input as ToothId) : null;
   if (typeof input === "object" && "id" in (input as object)) {
-    return resolveToothId((input as { id: unknown }).id);
+    const visited = seen ?? new Set<object>();
+    if (visited.has(input as object)) return null;
+    visited.add(input as object);
+    return resolveToothId((input as { id: unknown }).id, visited);
   }
   const s = normalise(String(input));
   if (/^\d+$/.test(s)) return BY_ID.has(Number(s)) ? (Number(s) as ToothId) : null;

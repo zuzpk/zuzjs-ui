@@ -1,7 +1,7 @@
-"use client"
+"use client";
 import { useAnchor } from "@zuzjs/hooks";
 import { format } from "date-fns";
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FocusEvent, forwardRef, KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBase } from "../../hooks";
 import { useTheme } from "../../hooks/useColorScheme";
@@ -67,12 +67,17 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
         onConfirm,
         name,
         ...pops
-    } = props
+    } = props;
+
+    const safeMinHour = Math.max(0, Math.min(23, Math.floor(minHour)));
+    const safeMaxHour = Math.max(safeMinHour, Math.min(23, Math.floor(maxHour)));
+    const safeMinuteStep = Math.max(1, Math.floor(minuteStep || 1));
+    const safeSecondStep = Math.max(1, Math.floor(secondStep || 1));
     
-    const form = useFormActions()
-    const error = useFormFieldError(name)
-    const formValue = useFormFieldValue(name)
-    const inForm = Boolean(name && form?.setFieldValue)
+    const form = useFormActions();
+    const error = useFormFieldError(name);
+    const formValue = useFormFieldValue(name);
+    const inForm = Boolean(name && form?.setFieldValue);
     
     /**
      * Parse various time input formats to TimePickerValue
@@ -83,11 +88,35 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
         
         // Already a TimePickerValue object (but not a Date instance)
         if (typeof val === 'object' && 'hour' in (val as TimePickerValue) && !(val instanceof Date)) {
-            return val as TimePickerValue;
+            const raw = val as TimePickerValue;
+            let hour = Number(raw.hour);
+            const minute = Number(raw.minute);
+            const second = raw.second !== undefined ? Number(raw.second) : 0;
+            const period = raw.period?.toUpperCase() as "AM" | "PM" | undefined;
+
+            if (Number.isNaN(hour) || Number.isNaN(minute) || Number.isNaN(second)) return null;
+
+            if (period === "PM" && hour >= 1 && hour < 12) {
+                hour += 12;
+            } else if (period === "AM" && hour === 12) {
+                hour = 0;
+            }
+
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+                return null;
+            }
+
+            return {
+                hour,
+                minute,
+                second,
+                period: use12Hours ? (hour < 12 ? "AM" : "PM") : undefined
+            };
         }
         
         // Date object
         if (val instanceof Date) {
+            if (isNaN(val.getTime())) return null;
             const hour = val.getHours();
             const minute = val.getMinutes();
             const second = val.getSeconds();
@@ -116,7 +145,7 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
             }
             
             // Parse format like "HH:mm" or "HH:mm:ss" or "HH:mm AM/PM"
-            const match = val.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+            const match = val.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
             if (match) {
                 let hour = parseInt(match[1], 10);
                 const minute = parseInt(match[2], 10);
@@ -124,10 +153,17 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                 const period = match[4]?.toUpperCase() as "AM" | "PM" | undefined;
                 
                 // Convert 12-hour to 24-hour if needed
-                if (period === "PM" && hour !== 12) {
-                    hour += 12;
-                } else if (period === "AM" && hour === 12) {
-                    hour = 0;
+                if (period) {
+                    if (hour < 1 || hour > 12) return null;
+                    if (period === "PM" && hour !== 12) {
+                        hour += 12;
+                    } else if (period === "AM" && hour === 12) {
+                        hour = 0;
+                    }
+                }
+
+                if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) {
+                    return null;
                 }
                 
                 return { hour, minute, second, period: use12Hours ? (hour < 12 ? "AM" : "PM") : undefined };
@@ -149,6 +185,8 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
         if (inForm && formValue) return parseTimeValue(formValue) ?? normalizeTimeValue(defaultValue) ?? null;
         return normalizeTimeValue(defaultValue) ?? null;
     });
+    const currentTimeRef = useRef<TimePickerValue | null>(currentTime);
+    currentTimeRef.current = currentTime;
     
     // Helper to get display hour (converts 24h to 12h for display)
     const getDisplayHour = useCallback((hour: number): number => {
@@ -158,15 +196,15 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
         return hour;
     }, [use12Hours]);
     
-    // Temp selection state for picker
+    // Deterministic SSR-safe initial temp selection state
     const [tempHour, setTempHour] = useState<number>(() => {
-        const hour = currentTime?.hour ?? new Date().getHours();
+        const hour = currentTime?.hour ?? safeMinHour;
         return getDisplayHour(hour);
     });
-    const [tempMinute, setTempMinute] = useState<number>(() => currentTime?.minute ?? new Date().getMinutes());
+    const [tempMinute, setTempMinute] = useState<number>(() => currentTime?.minute ?? 0);
     const [tempSecond, setTempSecond] = useState<number>(() => currentTime?.second ?? 0);
     const [tempPeriod, setTempPeriod] = useState<"AM" | "PM">(() => {
-        const hour = currentTime?.hour ?? new Date().getHours();
+        const hour = currentTime?.hour ?? safeMinHour;
         return hour < 12 ? "AM" : "PM";
     });
     
@@ -174,22 +212,33 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
         style,
         className,
         rest
-    } = useBase<"input">(pops)
+    } = useBase<"input">(pops);
+    const {
+        onFocus: restOnFocus,
+        onKeyDown: restOnKeyDown,
+        ...inputRest
+    } = rest;
+
+    const _container = useRef<HTMLDivElement>(null);
     const _input = useRef<HTMLInputElement>(null);
     const _pop = useRef<HTMLDivElement>(null);
-    const { variant: themeVariant } = useTheme(true)!
+    const suppressNextFocusRef = useRef(false);
+    const { variant: themeVariant } = useTheme(true)!;
+
+    const mergedInputRef = useCallback((node: HTMLInputElement | null) => {
+        _input.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) (ref as any).current = node;
+    }, [ref]);
 
     useEffect(() => {
         if (typeof timeValue !== "undefined") {
             const normalized = normalizeTimeValue(timeValue);
-            setCurrentTime(prev => {
-                // Only update if the time actually changed
-                if (prev?.hour !== normalized?.hour || prev?.minute !== normalized?.minute || prev?.second !== normalized?.second) {
-                    onTimeChange?.(normalized);
-                    return normalized;
-                }
-                return prev;
-            });
+            const prev = currentTimeRef.current;
+            if (prev?.hour !== normalized?.hour || prev?.minute !== normalized?.minute || prev?.second !== normalized?.second) {
+                setCurrentTime(normalized);
+                onTimeChange?.(normalized);
+            }
         }
     }, [timeValue, normalizeTimeValue, onTimeChange]);
 
@@ -197,22 +246,26 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
     useEffect(() => {
         if (inForm && formValue !== undefined && formValue !== null) {
             const parsed = parseTimeValue(formValue);
-            if (parsed) {
-                setCurrentTime(prev => {
-                    if (prev?.hour !== parsed.hour || prev?.minute !== parsed.minute || prev?.second !== parsed.second) {
-                        onTimeChange?.(parsed);
-                        return parsed;
-                    }
-                    return prev;
-                });
+            const prev = currentTimeRef.current;
+            if (parsed && (prev?.hour !== parsed.hour || prev?.minute !== parsed.minute || prev?.second !== parsed.second)) {
+                setCurrentTime(parsed);
+                onTimeChange?.(parsed);
             }
         }
     }, [inForm, formValue, parseTimeValue, onTimeChange]);
 
-    const handleFocus = () => {
-        // Initialize temp values with current time or now
-        const baseHour = currentTime?.hour ?? new Date().getHours();
-        const baseMinute = currentTime?.minute ?? new Date().getMinutes();
+    const handleFocus = useCallback((e: FocusEvent<HTMLInputElement>) => {
+        restOnFocus?.(e);
+        if (suppressNextFocusRef.current) {
+            suppressNextFocusRef.current = false;
+            return;
+        }
+
+        // Initialize temp values with current time or now (clamped to minHour..maxHour)
+        const now = new Date();
+        const rawHour = currentTime?.hour ?? now.getHours();
+        const baseHour = Math.max(safeMinHour, Math.min(safeMaxHour, rawHour));
+        const baseMinute = currentTime?.minute ?? now.getMinutes();
         const baseSecond = currentTime?.second ?? 0;
         
         // For 12-hour format, convert 24-hour to 12-hour display
@@ -225,15 +278,15 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
         }
         
         // Round minute to nearest valid step if needed
-        const validMinute = Math.round(baseMinute / minuteStep) * minuteStep;
+        const validMinute = Math.round(baseMinute / safeMinuteStep) * safeMinuteStep;
         setTempMinute(validMinute >= 60 ? 0 : validMinute);
         
         // Round second to nearest valid step if needed
-        const validSecond = Math.round(baseSecond / secondStep) * secondStep;
+        const validSecond = Math.round(baseSecond / safeSecondStep) * safeSecondStep;
         setTempSecond(validSecond >= 60 ? 0 : validSecond);
         
         setChoosing(true);
-    };
+    }, [currentTime, restOnFocus, safeMaxHour, safeMinHour, safeMinuteStep, safeSecondStep, use12Hours]);
 
     const timeFormat = displayFormat || (use12Hours 
         ? (showSeconds ? "hh:mm:ss a" : "hh:mm a") 
@@ -242,47 +295,68 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
     const inputValue = useMemo(() => {
         if (!currentTime) return value || ``;
         
-        // Create a Date object with the time
-        const date = new Date();
-        date.setHours(currentTime.hour, currentTime.minute, currentTime.second || 0);
-        
+        // Deterministic date base (time components only)
+        const date = new Date(2000, 0, 1, currentTime.hour, currentTime.minute, currentTime.second || 0);
         return format(date, timeFormat);
     }, [currentTime, timeFormat, value]);
 
     const inputPlaceholder = useMemo(() => {
         if (placeholder) return placeholder;
-        const date = new Date();
-        return format(date, timeFormat);
-    }, [placeholder, timeFormat]);
+        if (displayFormat) return displayFormat;
+        return use12Hours
+            ? (showSeconds ? "hh:mm:ss am" : "hh:mm am")
+            : (showSeconds ? "HH:mm:ss" : "HH:mm");
+    }, [placeholder, displayFormat, use12Hours, showSeconds]);
 
-    // Generate hour options
+    const availablePeriods = useMemo(() => {
+        const periods: ("AM" | "PM")[] = [];
+        if (safeMinHour < 12) periods.push("AM");
+        if (safeMaxHour >= 12) periods.push("PM");
+        return periods.length ? periods : (["AM", "PM"] as ("AM" | "PM")[]);
+    }, [safeMinHour, safeMaxHour]);
+
+    // Generate hour options respecting minHour/maxHour in both 12h and 24h modes
     const hourOptions = useMemo(() => {
-        const hours = [];
-        const maxH = use12Hours ? 12 : 23;
-        const minH = use12Hours ? 1 : minHour;
-        for (let h = minH; h <= (use12Hours ? maxH : Math.min(maxHour, maxH)); h++) {
-            hours.push(h);
+        const hours: number[] = [];
+        if (use12Hours) {
+            for (let h = 1; h <= 12; h++) {
+                const h24 = tempPeriod === "PM" ? (h === 12 ? 12 : h + 12) : (h === 12 ? 0 : h);
+                if (h24 >= safeMinHour && h24 <= safeMaxHour) {
+                    hours.push(h);
+                }
+            }
+        } else {
+            for (let h = safeMinHour; h <= safeMaxHour; h++) {
+                hours.push(h);
+            }
         }
         return hours;
-    }, [use12Hours, minHour, maxHour]);
+    }, [use12Hours, safeMinHour, safeMaxHour, tempPeriod]);
+
+    // Keep tempHour valid when switching AM/PM under minHour/maxHour constraints
+    useEffect(() => {
+        if (hourOptions.length > 0 && !hourOptions.includes(tempHour)) {
+            setTempHour(hourOptions[0]);
+        }
+    }, [hourOptions, tempHour]);
 
     // Generate minute options
     const minuteOptions = useMemo(() => {
-        const minutes = [];
-        for (let m = 0; m < 60; m += minuteStep) {
+        const minutes: number[] = [];
+        for (let m = 0; m < 60; m += safeMinuteStep) {
             minutes.push(m);
         }
         return minutes;
-    }, [minuteStep]);
+    }, [safeMinuteStep]);
 
     // Generate second options
     const secondOptions = useMemo(() => {
-        const seconds = [];
-        for (let s = 0; s < 60; s += secondStep) {
+        const seconds: number[] = [];
+        for (let s = 0; s < 60; s += safeSecondStep) {
             seconds.push(s);
         }
         return seconds;
-    }, [secondStep]);
+    }, [safeSecondStep]);
 
     const handleTimeConfirm = useCallback(() => {
         let finalHour = tempHour;
@@ -295,12 +369,14 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                 finalHour = 0;
             }
         }
+
+        finalHour = Math.max(safeMinHour, Math.min(safeMaxHour, finalHour));
         
         const newTime: TimePickerValue = {
             hour: finalHour,
             minute: tempMinute,
             second: showSeconds ? tempSecond : 0,
-            period: use12Hours ? tempPeriod : undefined
+            period: use12Hours ? (finalHour < 12 ? "AM" : "PM") : undefined
         };
         
         setCurrentTime(newTime);
@@ -308,70 +384,75 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
         
         // Update form value
         if (inForm && name) {
-            const date = new Date();
-            date.setHours(newTime.hour, newTime.minute, newTime.second || 0);
+            const date = new Date(2000, 0, 1, newTime.hour, newTime.minute, newTime.second || 0);
             form?.setFieldValue?.(name, format(date, "HH:mm:ss"));
         }
         
         setChoosing(false);
-    }, [tempHour, tempMinute, tempSecond, tempPeriod, use12Hours, showSeconds, onTimeChange, inForm, name, form]);
+    }, [tempHour, tempMinute, tempSecond, tempPeriod, use12Hours, showSeconds, safeMinHour, safeMaxHour, onTimeChange, inForm, name, form]);
 
     const handleTimeCancel = useCallback(() => {
         setChoosing(false);
     }, []);
 
+    const handleKeyDown = useCallback((e: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (e.key === `Enter`) {
+            onConfirm?.(e.currentTarget.value);
+        }
+        restOnKeyDown?.(e);
+    }, [onConfirm, restOnKeyDown]);
+
     const trigger = useMemo(() => <Box 
+        ref={_container}
         as={`--time-picker --${variant || themeVariant || Variant.Medium} rel flex aic ${className}${error ? ` --has-error` : ``}`}
         data-value={currentTime ? `${currentTime.hour.toString().padStart(2, '0')}:${currentTime.minute.toString().padStart(2, '0')}${currentTime.second !== undefined ? ':' + currentTime.second.toString().padStart(2, '0') : ''}` : ``} >
         { icon ? `string` === typeof icon ? <Icon as={`mr:10 c:#666`} name={icon} /> : icon : <Span as={`--time-picker-icon flex aic jcc`}>{SVGIcons.clock}</Span> }
         <input
             name={name}
-            ref={_input}
+            ref={mergedInputRef}
             value={inputValue}
             className={`--input --${variant || themeVariant || Variant.Medium} flex`.trim()}
             style={style}
-            onFocus={handleFocus}
             placeholder={inputPlaceholder}
             readOnly
-            onKeyDown={(e) => {
-                if ( e.key == `Enter` ){
-                    onConfirm?.(e.currentTarget.value);
-                }
-            }}
-            {...rest}
+            aria-expanded={choosing}
+            aria-haspopup="dialog"
+            {...inputRest}
+            onFocus={handleFocus}
+            onKeyDown={handleKeyDown}
             autoComplete="off" />
-    </Box>, [className, currentTime, handleFocus, icon, inputPlaceholder, inputValue, onConfirm, rest, style, themeVariant, variant, error, name])
+    </Box>, [choosing, className, currentTime, error, handleFocus, handleKeyDown, icon, inputPlaceholder, inputRest, inputValue, mergedInputRef, name, style, themeVariant, variant]);
 
     const { root, canUseDocument, floatingRef, floatingStyle } = useAnchor(trigger, '--time-picker-anchor', {
         open: choosing,
         autoFlip: true,
         preferredPlacement: 'bottom',
         margin: 10,
-    })
+    });
 
     useEffect(() => {
+        if (!choosing || typeof document === "undefined") return;
         const handleClickOutside = (e: MouseEvent) => {
             const target = e.target as Node;
-            const clickedInsideInput = _input.current?.contains(target);
+            const clickedInsideContainer = _container.current?.contains(target);
             const clickedInsidePop = _pop.current?.contains(target);
 
-            if (!clickedInsideInput && !clickedInsidePop) {
+            if (!clickedInsideContainer && !clickedInsidePop) {
                 setChoosing(false);
             }
         };
 
-        if (choosing) {
-            document.addEventListener("mousedown", handleClickOutside);
-        }
-
+        document.addEventListener("mousedown", handleClickOutside);
         return () => {
             document.removeEventListener("mousedown", handleClickOutside);
         };
     }, [choosing]);
 
     useEffect(() => {
+        if (!choosing || typeof document === "undefined") return;
         const handleEsc = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && choosing) {
+            if (e.key === "Escape") {
+                suppressNextFocusRef.current = true;
                 setChoosing(false);
                 _input.current?.focus();
             }
@@ -382,7 +463,8 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
     }, [choosing]);
 
     const chooser = <Flex cols
-            aria-hidden={!choosing}
+            role="dialog"
+            aria-label="Choose time"
             ref={(node) => {
                 _pop.current = node;
                 floatingRef.current = node;
@@ -403,6 +485,7 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                         {hourOptions.map(h => (
                             <Button
                                 key={`hour-${h}`}
+                                type="button"
                                 variant={variant || themeVariant || Variant.Small}
                                 onClick={() => setTempHour(h)}
                                 kind={tempHour === h ? `solid` : `ghost`}
@@ -423,6 +506,7 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                         {minuteOptions.map(m => (
                             <Button
                                 key={`minute-${m}`}
+                                type="button"
                                 variant={variant || themeVariant || Variant.Small}
                                 onClick={() => setTempMinute(m)}
                                 kind={tempMinute === m ? `solid` : `ghost`}
@@ -444,6 +528,7 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                             {secondOptions.map(s => (
                                 <Button
                                     key={`second-${s}`}
+                                    type="button"
                                     variant={variant || themeVariant || Variant.Small}
                                     onClick={() => setTempSecond(s)}
                                     kind={tempSecond === s ? `solid` : `ghost`}
@@ -463,9 +548,10 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                     <Flex cols as={`--time-picker-period`}>
                         <Text as={`--time-picker-section-head tac s:sm mb:8 c:$muted`}>Period</Text>
                         <Box as={`--time-picker-scrollable flex cols gap:4`}>
-                            {(["AM", "PM"] as const).map(p => (
+                            {availablePeriods.map(p => (
                                 <Button
                                     key={`period-${p}`}
+                                    type="button"
                                     variant={variant || themeVariant || Variant.Small}
                                     onClick={() => setTempPeriod(p)}
                                     kind={tempPeriod === p ? `solid` : `ghost`}
@@ -484,6 +570,7 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
             {/* Action buttons */}
             <Flex aic jcc gap={8} as={`--timepicker-footer p:12 pt:0`}>
                 <Button 
+                    type="button"
                     kind="subtle" 
                     onClick={handleTimeCancel}
                     variant={variant || themeVariant || Variant.Small}
@@ -491,6 +578,7 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                     Cancel
                 </Button>
                 <Button 
+                    type="button"
                     kind="solid" 
                     onClick={handleTimeConfirm}
                     variant={variant || themeVariant || Variant.Small}
@@ -498,16 +586,16 @@ const TimePicker = forwardRef<HTMLInputElement, TimePickerProps>((props, ref) =>
                     OK
                 </Button>
             </Flex>
-        </Flex>
+        </Flex>;
 
     return <>
         {root}
-        {canUseDocument
+        {canUseDocument && choosing
             ? createPortal(chooser, document.body)
             : null}
-    </>
-})
+    </>;
+});
 
-TimePicker.displayName = `Zuz.TimePicker`
+TimePicker.displayName = `Zuz.TimePicker`;
 
-export default TimePicker
+export default TimePicker;

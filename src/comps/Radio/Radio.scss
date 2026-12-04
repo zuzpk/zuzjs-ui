@@ -42,4 +42,67 @@
         }
     }
 
+    input[type=radio]:focus-visible ~ .--dot{
+        outline: 2px solid var(--primary, var(--blue-500, currentColor));
+        outline-offset: 2px;
+    }
+
+}
+
+.--radiocard{
+    gap: var(--radio-gap);
+    line-height: 1.2;
+    padding: var(--radio-card-padding, 10px 14px);
+    border: var(--radio-card-border, 1px solid var(--border-primary, #ddd));
+    border-radius: var(--radio-card-radius, var(--radius-md, 8px));
+    background: var(--radio-card-bg, var(--surface, transparent));
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+
+    input[type=radio]{
+        z-index: 0;
+        left: 0px;
+        top: 0px;
+        opacity: 0;
+    }
+
+    .--dot{
+        width: var(--radio-size);
+        height: var(--radio-size);
+        background: var(--radio-fill);
+        border: var(--radio-border);
+        border-radius: 50%;
+        flex-shrink: 0;
+        .--rod{
+            width: calc( var(--radio-size) - ( var(--radio-padding) * 1.5) );
+            height: calc(var(--radio-size) - ( var(--radio-padding) * 1.5) );
+            border-radius: 50%;
+        }
+    }
+
+    .--value{
+        flex: 1;
+    }
+
+    input[type=radio]:checked ~ .--dot{
+        background: var(--radio);
+        .--rod{
+            background: var(--radio-fill);
+        }
+    }
+
+    &:has(input[type=radio]:checked){
+        border-color: var(--radio-card-active-border, var(--radio));
+        background: var(--radio-card-active-bg, var(--surface-hover, rgba(0, 0, 0, 0.03)));
+    }
+
+    &:has(input[type=radio]:focus-visible){
+        outline: 2px solid var(--primary, var(--blue-500, currentColor));
+        outline-offset: 2px;
+    }
+
+    &:has(input[type=radio]:disabled){
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
 }

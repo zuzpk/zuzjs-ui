@@ -1,4 +1,6 @@
-import { forwardRef } from 'react';
+"use client";
+
+import { forwardRef, MutableRefObject, Ref, useCallback } from 'react';
 import { useBase } from '../../hooks';
 import { Props } from '../../types';
 
@@ -28,12 +30,27 @@ const Label = forwardRef<HTMLLabelElement, LabelProps>((props, ref) => {
         className,
         rest
     } = useBase<"label">(props)
+
+    const { ref: restRef, ...labelRest } = rest as typeof rest & { ref?: Ref<HTMLLabelElement> };
+
+    const mergedRef = useCallback((node: HTMLLabelElement | null) => {
+        if (typeof ref === 'function') {
+            ref(node);
+        } else if (ref) {
+            (ref as MutableRefObject<HTMLLabelElement | null>).current = node;
+        }
+        if (typeof restRef === 'function') {
+            restRef(node);
+        } else if (restRef) {
+            (restRef as MutableRefObject<HTMLLabelElement | null>).current = node;
+        }
+    }, [ref, restRef]);
  
     return <label
-        ref={ref}
+        {...labelRest}
+        ref={mergedRef}
         style={style}
-        className={className}
-        {...rest} />
+        className={className} />
 
 })
 

@@ -207,9 +207,19 @@ const minutesToDate = (day: Date, minutes: number): Date => {
     return d;
 };
 
+const safeStringify = (value: unknown): string => {
+    if (value === undefined) return "";
+    try {
+        return JSON.stringify(value) ?? "";
+    } catch {
+        return String(value);
+    }
+};
+
 const buildSlotStarts = (startHour: number, endHour: number, interval: number): number[] => {
+    const step = Math.max(1, interval);
     const starts: number[] = [];
-    for (let minutes = startHour * 60; minutes < endHour * 60; minutes += interval) {
+    for (let minutes = startHour * 60; minutes < endHour * 60; minutes += step) {
         starts.push(minutes);
     }
     return starts;
@@ -527,6 +537,12 @@ const AppointmentContainer: React.FC<{
         }
     }, []);
 
+    // Merge refs: containerRef for height calculation, dragRef for dragging
+    const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+        containerRef.current = node;
+        dragRef(node);
+    }, [dragRef]);
+
     const preview = resizingStart
         ? applyResize("start", startOffsetY)
         : resizingEnd
@@ -549,12 +565,6 @@ const AppointmentContainer: React.FC<{
         ...(appointment.backgroundColor ? { [`--large-calendar-appointment-bg-custom` as any]: appointment.backgroundColor } : {}),
         ...(appointment.textColor ? { [`--large-calendar-appointment-color-custom` as any]: appointment.textColor } : {}),
     };
-
-    // Merge refs: containerRef for height calculation, dragRef for dragging
-    const setContainerRef = useCallback((node: HTMLDivElement | null) => {
-        containerRef.current = node;
-        dragRef(node);
-    }, [dragRef]);
 
     // Compute content - use ghost renderer when dragging, then custom, then default
     let content: React.ReactNode;
@@ -585,10 +595,12 @@ const AppointmentContainer: React.FC<{
             style={style}
             onClick={(event: React.MouseEvent) => {
                 event.stopPropagation();
+                const wasMoved = movedRef.current;
                 movedRef.current = false;
                 dragStartedRef.current = false;
                 resizeStartedRef.current = false;
                 setIsDragArmed(false);
+                if (wasMoved) return;
                 onClick?.(preview);
             }}
             onMouseDownCapture={handleMouseDown}
@@ -919,8 +931,10 @@ const LargeCalendar = (props: LargeCalendarProps) => {
 
     const maxAllowedDate = useMemo(() => getMaxAllowedDate(disableAfter), [disableAfter]);
 
-    const hasSubIntervals = !!subInterval && subInterval < timeInterval;
-    const effectiveSubInterval = hasSubIntervals ? subInterval! : timeInterval;
+    const safeInterval = Math.max(1, timeInterval);
+    const safeSubInterval = subInterval !== undefined ? Math.max(1, subInterval) : undefined;
+    const hasSubIntervals = !!safeSubInterval && safeSubInterval < safeInterval;
+    const effectiveSubInterval = hasSubIntervals ? safeSubInterval! : safeInterval;
 
     const timeScale = useMemo<TimeScale>(() => ({
         viewStart: startHour * 60,
@@ -942,25 +956,25 @@ const LargeCalendar = (props: LargeCalendarProps) => {
     }, [maxAllowedDate, disablePastDates, disableFutureDates, isDateDisabled]);
 
     const mainTimeSlots: TimeSlot[] = useMemo(() => {
-        const slots: TimeSlot[] = [];
-        for (let h = startHour; h < endHour; h++) {
-            for (let m = 0; m < 60; m += timeInterval) {
-                slots.push({ hour: h, minute: m, label: formatTimeLabel(h, m) });
-            }
-        }
-        return slots;
-    }, [startHour, endHour, timeInterval]);
+        return buildSlotStarts(startHour, endHour, safeInterval).map((totalMinutes) => {
+            const hour = Math.floor(totalMinutes / 60);
+            const minute = totalMinutes % 60;
+            return { hour, minute, label: formatTimeLabel(hour, minute) };
+        });
+    }, [startHour, endHour, safeInterval]);
 
     const subSlotOffsets = useMemo(() => {
         if (!hasSubIntervals) return [];
-        const count = Math.round(timeInterval / effectiveSubInterval) - 1;
+        const count = Math.round(safeInterval / effectiveSubInterval) - 1;
         return Array.from({ length: Math.max(count, 0) }, (_, i) => (i + 1) * effectiveSubInterval);
-    }, [hasSubIntervals, timeInterval, effectiveSubInterval]);
+    }, [hasSubIntervals, safeInterval, effectiveSubInterval]);
 
     const appointmentsKey = appointments
-        .map((item) => `${item.id}:${item.date.getTime()}:${item.timeStart}:${item.timeEnd}:${item.title ?? ""}:${item.duration ?? ""}:${item.status ?? ""}:${JSON.stringify(item.data)}`)
+        .map((item) => `${item.id}:${item.date.getTime()}:${item.timeStart}:${item.timeEnd}:${item.title ?? ""}:${item.duration ?? ""}:${item.status ?? ""}:${safeStringify(item.data)}`)
         .join("|");
     const [localAppointments, setLocalAppointments] = useState(appointments);
+    const localAppointmentsRef = useRef(localAppointments);
+    localAppointmentsRef.current = localAppointments;
 
     useEffect(() => {
         setLocalAppointments(appointments);
@@ -968,7 +982,7 @@ const LargeCalendar = (props: LargeCalendarProps) => {
 
     const handleAppointmentChange = useCallback((next: CalendarAppointment) => {
         // Check for overlaps before applying the change
-        const overlap = findOverlappingAppointments(next, appointments, next.id);
+        const overlap = findOverlappingAppointments(next, localAppointmentsRef.current, next.id);
         if (overlap && onAppointmentOverlap) {
             onAppointmentOverlap({
                 appointment: next,
@@ -979,7 +993,7 @@ const LargeCalendar = (props: LargeCalendarProps) => {
         
         setLocalAppointments((current) => current.map((item) => item.id === next.id ? next : item));
         onAppointmentChange?.(next);
-    }, [appointments, onAppointmentChange, onAppointmentOverlap]);
+    }, [onAppointmentChange, onAppointmentOverlap]);
 
     const goto = useCallback((direction: 1 | -1) => {
         const stepFns: Record<CalendarViewMode, (d: Date, amount: number) => Date> = {
@@ -1022,7 +1036,9 @@ const LargeCalendar = (props: LargeCalendarProps) => {
         const isDrag = enableRangeSelect && (!isSameDay(start.day, day) || start.minutes !== minutes);
 
         if (isDrag && onTimeRangeSelect) {
-            const [from, to] = start.minutes <= minutes || !isSameDay(start.day, day)
+            const startMs = minutesToDate(start.day, start.minutes).getTime();
+            const endMs = minutesToDate(day, minutes).getTime();
+            const [from, to] = startMs <= endMs
                 ? [start, { day, minutes }]
                 : [{ day, minutes }, start];
 
@@ -1044,9 +1060,11 @@ const LargeCalendar = (props: LargeCalendarProps) => {
     const isTimeGridView = viewMode === 'day' || viewMode === 'week';
     const [dropFeedback, setDropFeedback] = useState<DropFeedback | null>(null);
 
+    const resolvedVariant = variant || themeVariant || Variant.Medium;
+
     return (
         <DropFeedbackContext.Provider value={{ feedback: dropFeedback, setFeedback: setDropFeedback }}>
-        <Flex as={`--large-calendar --${themeVariant} flex cols`}>
+        <Flex as={`--large-calendar --${resolvedVariant} flex cols`}>
 
             <Flex as="--large-calendar-header flex aic jcb">
 
@@ -1064,11 +1082,11 @@ const LargeCalendar = (props: LargeCalendarProps) => {
                 </Flex>
 
                 <Flex aic jce gap={4} as={`flex:1`}>
-                    <Button variant={variant || themeVariant} onClick={gotoPrev} as="--nav-btn">
+                    <Button variant={resolvedVariant} onClick={gotoPrev} as="--nav-btn" aria-label="Previous">
                         {SVGIcons.chevronLeftOutline}
                     </Button>
-                    <Button variant={variant || themeVariant} onClick={gotoToday} as="--today-btn">Today</Button>
-                    <Button variant={variant || themeVariant} onClick={gotoNext} as="--nav-btn">
+                    <Button variant={resolvedVariant} onClick={gotoToday} as="--today-btn">Today</Button>
+                    <Button variant={resolvedVariant} onClick={gotoNext} as="--nav-btn" aria-label="Next">
                         {SVGIcons.chevronRightOutline}
                     </Button>
                 </Flex>
@@ -1098,6 +1116,7 @@ const LargeCalendar = (props: LargeCalendarProps) => {
                             scale={timeScale}
                             disabledTimeRanges={disabledTimeRanges}
                             dragMode={dragMode}
+                            canDrag={canDrag}
                             canResize={canResize}
                             onDayClick={handleDayClick}
                             onSlotMouseDown={handleSlotMouseDown}

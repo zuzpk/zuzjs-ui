@@ -2,7 +2,7 @@
 
 body{
     --tooltip: #222;
-    // --tooltip-border-color: #444;
+    --tooltip-border-color: transparent;
     --tooltip-color: #fafafa;
     --tooltip-font-size: 12px;
     --tooltip-font-weight: normal;
@@ -32,10 +32,10 @@ body{
     user-select: none;
     position-visibility: anchor-visible;
 
-    filter: drop-shadow(1px 0px 0px var(--tooltip-border-color))
-        drop-shadow(-1px 0px 0px var(--tooltip-border-color))
-        drop-shadow(0px 1px 0px var(--tooltip-border-color))
-        drop-shadow(0px -1px 0px var(--tooltip-border-color));
+    filter: drop-shadow(1px 0px 0px var(--tooltip-border-color, transparent))
+        drop-shadow(-1px 0px 0px var(--tooltip-border-color, transparent))
+        drop-shadow(0px 1px 0px var(--tooltip-border-color, transparent))
+        drop-shadow(0px -1px 0px var(--tooltip-border-color, transparent));
 
     @each $size in variables.$sizes {
         &.--#{$size} {

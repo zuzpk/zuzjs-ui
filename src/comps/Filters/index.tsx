@@ -1,5 +1,4 @@
 "use client"
-import { useEffect } from "react"
 import { FILTER } from "../../types/enums"
 import { ValueOf } from "../../types"
 
@@ -31,17 +30,23 @@ const Filters = (props : FilterProps) => {
 
     const filters = {
         [FILTER.Gooey] : (force?: number) => <filter id="gooey" key={`filter-${FILTER.Gooey}`}>
-            <feGaussianBlur in="SourceGraphic" stdDeviation={force || 10} result="blur" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation={force ?? 10} result="blur" />
             <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo" />
             <feBlend in="SourceGraphic" in2="goo" />
         </filter>
     }
 
-    useEffect(() => {}, [names])
+    const uniqueNames = Array.from(new Set(names || [FILTER.Gooey]))
 
-    return <svg xmlns="http://www.w3.org/2000/svg" version="1.1">
+    return <svg
+        xmlns="http://www.w3.org/2000/svg"
+        version="1.1"
+        aria-hidden="true"
+        width="0"
+        height="0"
+        style={{ position: "absolute", width: 0, height: 0, pointerEvents: "none" }}>
         <defs>
-            {(names || [FILTER.Gooey]).map(name => filters[name](strength))}
+            {uniqueNames.map(name => filters[name]?.(strength))}
         </defs>
     </svg>
 

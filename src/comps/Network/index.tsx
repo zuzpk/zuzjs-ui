@@ -1,9 +1,11 @@
+"use client";
 import { forwardRef } from "react";
+import { useBase } from "../../hooks";
 import { ALERT, TRANSITION_CURVES, Variant } from "../../types/enums";
 import Box from "../Box";
 import SVGIcons from "../svgicons";
 import Text from "../Text";
-import { NetworkManagerprops } from "./types";
+import { NetworkManagerProps } from "./types";
 import { useNetworkStatus } from "@zuzjs/hooks";
 
 /**
@@ -23,12 +25,18 @@ import { useNetworkStatus } from "@zuzjs/hooks";
  * @param nodes - Tree node definitions
  * @param links - Links between nodes
  */
-const NetworkManager = forwardRef<HTMLDivElement, NetworkManagerprops>((props, ref) => {
+const NetworkManager = forwardRef<HTMLDivElement, NetworkManagerProps>((props, ref) => {
 
     const isOnline = useNetworkStatus()
-    const { onlineMessage, offlineMessage, variant } = props
+    const { onlineMessage, offlineMessage, variant, ...pops } = props
+    const { className, style, rest } = useBase(pops)
 
     return <Box 
+        {...rest as any}
+        ref={ref}
+        role="status"
+        aria-live="polite"
+        style={style}
         fx={{
             from: { x: `-50%`, y: 200, opacity: 0 },
             to: { x: `-50%`, y: 0, opacity: 1 },
@@ -37,7 +45,7 @@ const NetworkManager = forwardRef<HTMLDivElement, NetworkManagerprops>((props, r
             duration: 0.5,
             delay: 2
         }}
-        className={`--network-manager --${isOnline == true ? `online` : `offline`} --${variant || Variant.Small} fixed flex`}>
+        className={`--network-manager --${isOnline == true ? `online` : `offline`} --${variant || Variant.Small} fixed flex ${className}`.trim()}>
         <Box className={`--ico`}>
             {isOnline ? SVGIcons[ALERT.Success] : SVGIcons[ALERT.Error]}
         </Box>

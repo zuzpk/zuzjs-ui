@@ -74,7 +74,9 @@ const useContextMenu = () => {
         });
     };
 
-    return { showContextMenu, showMenu, hide: ctx.clear };
+    const hide = () => ctx.clear(`menu`);
+
+    return { showContextMenu, showMenu, hide };
 };
 
 export default useContextMenu

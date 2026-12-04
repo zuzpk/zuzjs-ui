@@ -24,17 +24,15 @@ const Span = ({
     ...props 
 } : SpanProps) => {
 
-    const { style, ...pops } = props
-
     const {
         style: _style,
         className,
         rest
-    } = useBase<"span">(pops)
+    } = useBase<"span">(props)
  
     return <span
         ref={ref}
-        style={style}
+        style={_style}
         className={className}
         { ...rest } />
 

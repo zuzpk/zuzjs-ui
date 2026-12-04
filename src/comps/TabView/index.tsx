@@ -1,8 +1,8 @@
-"use client"
-import { uuid } from "@zuzjs/core";
+"use client";
 import { useResizeObserver } from "@zuzjs/hooks";
-import { Ref, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Ref, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useBase } from "../../hooks";
+import { BoxProps } from "../../types";
 import Box from "../Box";
 import Segmented from "../Segmented";
 import { Segment } from "../Segmented/types";
@@ -49,6 +49,8 @@ const TabView = ({
         ...rest 
     } = props;
 
+    const speedInSeconds = speed > 10 ? speed / 1000 : speed;
+
     const [activeTab, setActiveTab] = useState(() => {
         if (!_tabs.length) return 0
         return Math.min(Math.max(defaultActive, 0), _tabs.length - 1)
@@ -56,23 +58,40 @@ const TabView = ({
     const [tabHeights, setTabHeights] = useState<Record<number, number>>({});
     const tabview = useRef<HTMLDivElement>(null)
     const size = useResizeObserver(tabview)
-    const tabViewID = useMemo(() => uuid(8), [])
+    const tabViewID = useId()
     const hasMeasured = useMemo(() => size.width > 0, [size.width]);
 
-    useImperativeHandle(ref, () => ({
-        setTab: (index: number) => setActiveTab(index)
-    }))
-
-    const tabs = useMemo(() => _tabs.map(t => ({
+    const tabs = useMemo(() => _tabs.map((t, index) => ({
         ...t,
-        key: t.key || uuid(8),
+        key: t.key ?? t.tag ?? String(index),
     })), [_tabs])
+
+    useEffect(() => {
+        if (!tabs.length) {
+            setActiveTab(0);
+        } else {
+            setActiveTab((prev) => Math.min(Math.max(prev, 0), tabs.length - 1));
+        }
+    }, [tabs.length]);
+
+    const safeActiveTab = tabs.length ? Math.min(Math.max(activeTab, 0), tabs.length - 1) : 0;
+
+    useImperativeHandle(ref, () => ({
+        setTab: (index: number) => {
+            if (!tabs.length) {
+                setActiveTab(0);
+                return;
+            }
+            const clamped = Math.min(Math.max(Math.floor(index), 0), tabs.length - 1);
+            setActiveTab(clamped);
+        }
+    }), [tabs.length])
 
     const { 
         style, 
         className, 
         rest: baseRest 
-    } = useBase({
+    } = useBase<"div">({
         as: `flex cols w-full no-overflow ${rest.as || ""}`,
         ...rest
     });
@@ -80,10 +99,11 @@ const TabView = ({
     const setTabHeight = useCallback((index: number, measuredHeight: number) => {
         setTabHeights((current) => current[index] === measuredHeight ? current : { ...current, [index]: measuredHeight });
     }, []);
+    const measuredHeights = Object.values(tabHeights);
     const tabBodyHeight = height === "fit-content"
-        ? tabHeights[activeTab]
+        ? tabHeights[safeActiveTab]
         : height === "max-content"
-            ? Math.max(0, ...Object.values(tabHeights))
+            ? (measuredHeights.length > 0 ? Math.max(...measuredHeights) : undefined)
             : undefined;
 
     const getTrackStyle = () => {
@@ -97,13 +117,14 @@ const TabView = ({
                     width: `${tabs.length * 100}%`,
                     alignItems: 'flex-start',
                     display: 'flex', 
-                    transform: `translate3d(-${activeTab * size.width}px, 0, 0)`,
-                    transition: hasMeasured ? `transform ${speed}s cubic-bezier(0.4, 0, 0.2, 1)` : 'none'
+                    transform: `translate3d(-${safeActiveTab * size.width}px, 0, 0)`,
+                    transition: hasMeasured ? `transform ${speedInSeconds}s cubic-bezier(0.4, 0, 0.2, 1)` : 'none'
                 };
         }
     };
 
     return <Box
+        {...(baseRest as BoxProps)}
         ref={tabview}
         style={style}
         className={`--tabview --${tabStyle} flex cols ${className}`}>
@@ -113,14 +134,14 @@ const TabView = ({
             variant={variant}
             onSwitch={(segment: Segment) => {
                 const index = segment.index ?? tabs.findIndex((t) => t.tag === segment.tag)
-                if (index < 0) return
+                if (index < 0 || index >= tabs.length) return
                 setActiveTab(index)
                 const tab = tabs[index]
                 if (!tab) return
                 tab.onSelect?.(tab, index)
                 onChange?.(tab, index)
             }}
-            selected={activeTab}
+            selected={safeActiveTab}
             items={tabs.reduce((arr, c, index) => {
                 arr.push({
                     icon: c.icon,
@@ -136,10 +157,10 @@ const TabView = ({
             className={`--tabview-body`} 
             style={{
                 display: 'grid',
-                gridTemplateRows: tabBodyHeight === undefined ? (hasMeasured ? '1fr' : '0fr') : 'auto',
+                gridTemplateRows: tabBodyHeight === undefined ? '1fr' : 'auto',
                 height: tabBodyHeight === undefined ? undefined : `${tabBodyHeight}px`,
                 transition: hasMeasured
-                    ? `height ${speed}s cubic-bezier(0.4, 0, 0.2, 1), grid-template-rows ${speed}s cubic-bezier(0.4, 0, 0.2, 1)`
+                    ? `height ${speedInSeconds}s cubic-bezier(0.4, 0, 0.2, 1), grid-template-rows ${speedInSeconds}s cubic-bezier(0.4, 0, 0.2, 1)`
                     : 'none',
                 overflow: 'hidden',
             }}>
@@ -150,12 +171,12 @@ const TabView = ({
                     ...getTrackStyle(),
                 }}>
                 {tabs.map((tab, index) => <TabBody 
-                        key={`tab-body-${tab.key || index}-${tabViewID}`}
-                        isActive={index === activeTab}
+                        key={`tab-body-${tab.key}-${tabViewID}`}
+                        isActive={index === safeActiveTab}
                         transitionType={transitionType}
-                        speed={speed}
+                        speed={speedInSeconds}
                         width={size.width}
-                        render={prerender || index === activeTab}
+                        render={prerender || Boolean(tab.render) || index === safeActiveTab}
                         index={index}
                         onHeightChange={setTabHeight}
                         content={tab.body}

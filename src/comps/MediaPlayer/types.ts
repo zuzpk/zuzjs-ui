@@ -33,6 +33,7 @@ export interface MediaPlayerIcons {
 export type MediaPlayerContextType = ReturnType<typeof useMediaPlayer> & {
     icons?: MediaPlayerIcons;
     mode?: "audio" | "video";
+    autoPlay?: boolean;
     defaultTitle?: string;
     defaultCover?: string;
     defaultArtist?: string;

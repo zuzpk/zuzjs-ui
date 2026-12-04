@@ -119,6 +119,8 @@ export type UseCalendarReturn = {
     };
 };
 
+const toLocalDayKey = (date: Date): string => format(startOfDay(date), "yyyy-MM-dd");
+
 // Constants
 const _quickDateOptions: QuickOption[] = [
     { 
@@ -128,7 +130,7 @@ const _quickDateOptions: QuickOption[] = [
     },
     { 
         label: 'Later', 
-        getDate: () => new Date(),
+        getDate: () => addHours(new Date(), 2),
         getDateFormat: () => format(addHours(new Date(), 2), 'hh:mm a'),
     },
     { 
@@ -141,12 +143,14 @@ const _quickDateOptions: QuickOption[] = [
         getDate: () => {
             const today = new Date();
             const day = today.getDay();
-            return addDays(today, (6 - day) % 7 || 6);
+            const daysUntilSaturday = (6 - day + 7) % 7 || 7;
+            return addDays(today, daysUntilSaturday);
         },
         getDateFormat: () => {
             const today = new Date();
             const day = today.getDay();
-            return format(addDays(today, (6 - day) % 7 || 6), 'EEE, MMM d')
+            const daysUntilSaturday = (6 - day + 7) % 7 || 7;
+            return format(addDays(today, daysUntilSaturday), 'EEE, MMM d')
         },
     },
     { 
@@ -156,8 +160,18 @@ const _quickDateOptions: QuickOption[] = [
     },
     { 
         label: 'Next weekend', 
-        getDateFormat: () => format(addWeeks(new Date(), 1), 'd MMM'),
-        getDate: () => addWeeks(new Date(), 1) 
+        getDate: () => {
+            const today = new Date();
+            const day = today.getDay();
+            const daysUntilSaturday = ((6 - day + 7) % 7 || 7) + 7;
+            return addDays(today, daysUntilSaturday);
+        },
+        getDateFormat: () => {
+            const today = new Date();
+            const day = today.getDay();
+            const daysUntilSaturday = ((6 - day + 7) % 7 || 7) + 7;
+            return format(addDays(today, daysUntilSaturday), 'd MMM');
+        },
     },
     { 
         label: '2 weeks', 
@@ -176,7 +190,7 @@ const dedupeByDate = <T extends QuickOption>(options: readonly T[]): T[] => {
     const seen = new Set<string>();
     return options.filter((opt) => {
         if (opt.label === `Later`) return true;
-        const iso = opt.getDate().toISOString().split('T')[0];
+        const iso = toLocalDayKey(opt.getDate());
         if (seen.has(iso)) return false;
         seen.add(iso);
         return true;
@@ -188,9 +202,7 @@ const normalizeDisabledDateInput = (input: CalendarDisabledDateInput): Date | nu
         return isValid(input) ? input : null;
     }
 
-    const nativeDate = new Date(input);
-    if (isValid(nativeDate)) return nativeDate;
-
+    const trimmed = String(input).trim();
     const fallbackFormats = [
         "yyyy-MM-dd",
         "MM-dd-yyyy",
@@ -199,10 +211,14 @@ const normalizeDisabledDateInput = (input: CalendarDisabledDateInput): Date | nu
         "dd/MM/yyyy",
     ];
 
+    // Parse calendar-date strings as local dates before falling back to Date constructor (which treats YYYY-MM-DD as UTC)
     for (const dateFormat of fallbackFormats) {
-        const parsedDate = parse(input, dateFormat, new Date());
+        const parsedDate = parse(trimmed, dateFormat, new Date());
         if (isValid(parsedDate)) return parsedDate;
     }
+
+    const nativeDate = new Date(trimmed);
+    if (isValid(nativeDate)) return nativeDate;
 
     return null;
 };
@@ -225,7 +241,7 @@ const normalizeQuickOptionFilters = (
         if (value instanceof Date) {
             const normalizedDate = normalizeDisabledDateInput(value);
             if (normalizedDate) {
-                hiddenDates.add(startOfDay(normalizedDate).toISOString().split("T")[0]);
+                hiddenDates.add(toLocalDayKey(normalizedDate));
             }
             return;
         }
@@ -240,7 +256,7 @@ const normalizeQuickOptionFilters = (
 
         const normalizedDate = normalizeDisabledDateInput(normalizedText);
         if (normalizedDate) {
-            hiddenDates.add(startOfDay(normalizedDate).toISOString().split("T")[0]);
+            hiddenDates.add(toLocalDayKey(normalizedDate));
         }
     });
 
@@ -298,9 +314,9 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
     
     // State
     const [current, setCurrent] = useState<Date | null>(() => {
-        if (value !== undefined) return value ?? new Date();
+        if (value !== undefined) return value;
         if (inForm && formValue) return parseFormValue(formValue) ?? defaultValue ?? new Date();
-        return defaultValue ?? new Date();
+        return defaultValue !== undefined ? defaultValue : new Date();
     });
     
     const [visibleMonth, setVisibleMonth] = useState(() => {
@@ -319,9 +335,10 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
     // Sync controlled value
     useEffect(() => {
         if (typeof value !== "undefined") {
-            const nextDate = value ?? new Date();
-            setCurrent(nextDate);
-            setVisibleMonth(startOfMonth(nextDate));
+            setCurrent(value);
+            if (value) {
+                setVisibleMonth(startOfMonth(value));
+            }
         }
     }, [value]);
     
@@ -346,7 +363,7 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
         values.forEach((value) => {
             const date = normalizeDisabledDateInput(value);
             if (!date) return;
-            set.add(startOfDay(date).toISOString().split('T')[0]);
+            set.add(toLocalDayKey(date));
         });
         return set;
     }, [disabledDates]);
@@ -360,7 +377,8 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
     const monthEnd = useMemo(() => endOfMonth(visibleMonth), [visibleMonth]);
     const gridStart = useMemo(() => startOfWeek(monthStart, { weekStartsOn }), [monthStart, weekStartsOn]);
     const gridEnd = useMemo(() => endOfWeek(monthEnd, { weekStartsOn }), [monthEnd, weekStartsOn]);
-    const today = startOfDay(new Date());
+    const todayKey = toLocalDayKey(new Date());
+    const today = useMemo(() => startOfDay(new Date()), [todayKey]);
     const visibleYear = visibleMonth.getFullYear();
     const visibleLabel = useMemo(() => format(visibleMonth, "MMMM yyyy"), [visibleMonth]);
     
@@ -381,14 +399,14 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
     }, [days]);
 
     const weekDays = useMemo(() => {
-        const start = startOfWeek(new Date(), { weekStartsOn });
+        const start = startOfWeek(today, { weekStartsOn });
         return Array.from({ length: 7 }, (_, index) => format(addDays(start, index), "EEEEEE"));
-    }, [weekStartsOn]);
+    }, [today, weekStartsOn]);
     
     // Date disabled check
     const isDateDisabled = useCallback((date: Date) => {
         const day = startOfDay(date);
-        const dayKey = day.toISOString().split('T')[0];
+        const dayKey = toLocalDayKey(day);
         if (disabledDateSet.has(dayKey)) return true;
         if (minDateDay && isBefore(day, minDateDay)) return true;
         if (maxDateDay && isAfter(day, maxDateDay)) return true;
@@ -433,7 +451,7 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
         return dedupeByDate(_quickDateOptions).filter((option) => {
             if (!hiddenQuickOptionFilters) return true;
 
-            const optionDayKey = startOfDay(option.getDate()).toISOString().split("T")[0];
+            const optionDayKey = toLocalDayKey(option.getDate());
             if (hiddenQuickOptionFilters.hiddenLabels.has(option.label.trim().toLowerCase())) return false;
             if (hiddenQuickOptionFilters.hiddenDates.has(optionDayKey)) return false;
             return true;
@@ -451,7 +469,7 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
     const disablePrevYear = useMemo(() => !!minDateDay && isBefore(prevYearEnd, minDateDay), [minDateDay, prevYearEnd]);
     const disableNextYear = useMemo(() => !!maxDateDay && isAfter(nextYearStart, maxDateDay), [maxDateDay, nextYearStart]);
 
-    const anchorDate = startOfDay(current ?? visibleMonth);
+    const anchorDate = useMemo(() => startOfDay(current ?? visibleMonth), [current, visibleMonth]);
     const weekStart = useMemo(() => startOfWeek(anchorDate, { weekStartsOn }), [anchorDate, weekStartsOn]);
     const weekEnd = useMemo(() => endOfWeek(anchorDate, { weekStartsOn }), [anchorDate, weekStartsOn]);
 
@@ -594,10 +612,13 @@ export const useCalendar = (props: UseCalendarProps = {}): UseCalendarReturn => 
         if (nextDate) {
             setCurrent(nextDate);
             onChange?.(nextDate, { source });
+            if (inForm && name && formSetFieldValue) {
+                formSetFieldValue(name, nextDate.toISOString());
+            }
             return;
         }
         onChange?.(null, { source });
-    }, [isRangeMode, current, findSelectableDateInMonth, onChange]);
+    }, [isRangeMode, current, findSelectableDateInMonth, onChange, inForm, name, formSetFieldValue]);
 
     const canShiftMonth = useCallback((months: number) => {
         const next = startOfMonth(addMonths(visibleMonth, months));

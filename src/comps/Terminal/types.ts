@@ -17,6 +17,7 @@ export interface TerminalProps {
     prompt?: string;
     className?: string;
     variant?: ValueOf<typeof Variant>;
+    autoFocus?: boolean;
 }
 
 export type TerminalCommandFn = (args: string[]) => string | Promise<string>;

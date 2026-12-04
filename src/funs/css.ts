@@ -2,8 +2,10 @@ import { PACKAGE_NAME, splitAtoms } from ".";
 import styleGenerator from "../builder/style-generator";
 import { cssTransformKeys, cssWithKeys } from "../builder/stylesheet";
 import { cssShortKey, dynamic, TRANSITION_CURVES, TRANSITIONS, ValueOf, ZuzStyleString } from "../types";
+import { isZuzJITEnabled, resolveDynamicToken } from "./jit";
 
 const ZUZ_MAP_KEY = Symbol.for("zuz.global.map");
+let hasWarnedMissingMap = false;
 
 export const setZuzMap = (map: Record<string, string>) => {
     (globalThis as any)[ZUZ_MAP_KEY] = map;
@@ -13,8 +15,17 @@ export const getZuzMap = (): Record<string, string> => {
     return (globalThis as any)[ZUZ_MAP_KEY] || {};
 };
 
+const resolveToken = (token: string, zuzMap: Record<string, string>): string => {
+    if (token in zuzMap) {
+        return zuzMap[token];
+    }
+    return isZuzJITEnabled() ? resolveDynamicToken(token) : token;
+};
+
 /**
  * Converts Zuz utility strings or arrays into hashed class names.
+ * Uses static `zuzMap` entries when available and seamlessly falls back
+ * to the runtime/SSR JIT CSS engine for dynamic values (e.g. `w:${width}`).
  */
 export const buildClassString = (input: ZuzStyleString | ZuzStyleString[]): string => {
     // Normalize input to a single string
@@ -25,40 +36,40 @@ export const buildClassString = (input: ZuzStyleString | ZuzStyleString[]): stri
 
     const zuzMap = getZuzMap();
 
-    // Check if map is empty and it's a dev environment
-    if (process.env.NODE_ENV === 'development' && Object.keys(zuzMap).length === 0) {
+    // Warn at most once in dev only when both zuzMap is empty AND JIT is disabled
+    if (
+        !hasWarnedMissingMap &&
+        !isZuzJITEnabled() &&
+        typeof process !== "undefined" &&
+        process.env?.NODE_ENV === 'development' &&
+        Object.keys(zuzMap).length === 0
+    ) {
+        hasWarnedMissingMap = true;
         console.warn(
-            `[${PACKAGE_NAME}] No utility map detected. Classes will not be hashed. `,
-            `Ensure you call setZuzMap() or use <ThemeProvider zuzMap={...} />.`
+            `[${PACKAGE_NAME}] No utility map detected and JIT is disabled. Classes will not be hashed. `,
+            `Ensure you call setZuzMap(), use <ThemeProvider zuzMap={...} />, or enable JIT.`
         );
     }
 
     const tokens = splitAtoms(raw).filter(Boolean);
 
-    // 2. Process and map tokens
-    // console.log(`--splitAtoms`,  splitAtoms(raw))
     return tokens.map(token => {
+            if (token in zuzMap) {
+                return zuzMap[token];
+            }
 
             const groupMatch = token.match(/^([&@][\w-]+)\((.*)\)$/);
             
             if (groupMatch) {
-                const [_, prefix, innerContent] = groupMatch;
+                const [, prefix, innerContent] = groupMatch;
                 return splitAtoms(innerContent)
-                    .map(atom => {
-                        const key = `${prefix}(${atom})`; // Reconstruct the key
-                        return zuzMap[key] || atom;
-                    })
+                    .map(atom => resolveToken(`${prefix}(${atom})`, zuzMap))
                     .join(" ");
             }
 
-            /**
-             * Check the manifest for the token.
-             * If found, return the hash (e.g., "z123").
-             * If not, return as-is (supports custom classes like "--sidebar").
-             */
-            // if ( process.env.NODE_ENV === 'development' && !zuzMap[token] ) console.log(`[${PACKAGE_NAME}]`, token, `not found`)
-            return zuzMap[token] || token;
+            return resolveToken(token, zuzMap);
         })
+        .filter(Boolean)
         .join(" ");
 };
 
@@ -80,9 +91,12 @@ export const css = (input: ZuzStyleString | ZuzStyleString[]): string => {
 
 export const buildWithStyles = (source: dynamic): dynamic => {
     const _: dynamic = {};
+    const transformParts: string[] = [];
     
     for (const key in source) {
         const value = source[key];
+        if (value === undefined || value === null) continue;
+
         if (key.startsWith('--')) {
             _[key] = value;
             continue; 
@@ -90,23 +104,40 @@ export const buildWithStyles = (source: dynamic): dynamic => {
 
         const targetProp = cssWithKeys[key as cssShortKey]?.toString() ?? key;
 
-        // Individual Transform Properties (Modern 2026)
+        // Individual Transform Properties (valid CSS properties: translate, rotate, scale)
         if (targetProp === 'x' || targetProp === 'translateX') {
             const current = _.translate?.split(' ') ?? ['0px', '0px'];
-            _.translate = `${styleGenerator.addUnitsSafely(key, value)} ${current[1] ?? '0px'}`;
+            _.translate = `${styleGenerator.addUnitsSafely(targetProp, value)} ${current[1] ?? '0px'}`;
         } 
         else if (targetProp === 'y' || targetProp === 'translateY') {
             const current = _.translate?.split(' ') ?? ['0px', '0px'];
-            _.translate = `${current[0] ?? '0px'} ${styleGenerator.addUnitsSafely(key, value)}`;
+            _.translate = `${current[0] ?? '0px'} ${styleGenerator.addUnitsSafely(targetProp, value)}`;
+        }
+        else if (targetProp === 'rotate' || targetProp === 'scale' || targetProp === 'translate') {
+            _[targetProp] = styleGenerator.addUnitsSafely(targetProp, value);
+        }
+        else if (targetProp === 'rotateX') {
+            _.rotate = `1 0 0 ${styleGenerator.addUnitsSafely(targetProp, value)}`;
+        }
+        else if (targetProp === 'rotateY') {
+            _.rotate = `0 1 0 ${styleGenerator.addUnitsSafely(targetProp, value)}`;
+        }
+        else if (targetProp === 'rotateZ') {
+            _.rotate = `0 0 1 ${styleGenerator.addUnitsSafely(targetProp, value)}`;
         }
         else if (cssTransformKeys.includes(targetProp as any)) {
-            // scale, rotate, etc.
-            _[targetProp] = styleGenerator.addUnitsSafely(key, value);
+            // Non-individual transform functions (scaleX, skewX, translateZ, matrix, etc.) must live in `transform`
+            transformParts.push(`${targetProp}(${styleGenerator.addUnitsSafely(targetProp, value)})`);
         }
         else {
             _[targetProp] = value;
         }
     }
+
+    if (transformParts.length > 0) {
+        _.transform = _.transform ? `${_.transform} ${transformParts.join(' ')}` : transformParts.join(' ');
+    }
+
     return _;
 };
 

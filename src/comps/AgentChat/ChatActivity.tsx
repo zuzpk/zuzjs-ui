@@ -1,3 +1,4 @@
+"use client";
 import { useEffect, useMemo, useState } from 'react';
 import type { AgentActivity } from '@zuzjs/hooks';
 import Box from '../Box';
@@ -54,8 +55,18 @@ const ChatActivity = ({ activity, done, compactLive = true }: ChatActivityProps)
   if (!visibleSteps.length) return null;
 
   return <Flex cols as={`--za-activity ${compactLive ? '--za-activity-compact-live' : ''}`}>
-    {completed && <Flex as="--za-activity-summary" aria-expanded={expanded}
-      onClick={() => setExpanded((value) => !value)}>
+    {completed && <Flex
+      as="--za-activity-summary"
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
+      onClick={() => setExpanded((value) => !value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          setExpanded((value) => !value);
+        }
+      }}>
       <Text as="--za-activity-summary-text">{summary}</Text>
       <Flex as="--za-activity-toggle">
         {expanded ? SVGIcons.arrowUp : SVGIcons.arrowDown}

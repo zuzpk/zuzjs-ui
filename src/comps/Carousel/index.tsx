@@ -1,6 +1,8 @@
+"use client";
 import { useCarousel, useTimer } from "@zuzjs/hooks";
 import { forwardRef, useRef } from "react";
 import { useBase } from "../../hooks";
+import { BoxProps } from "../../types";
 import Box from "../Box";
 import Flex from "../Flex";
 import Pagination from "../Pagination";
@@ -11,7 +13,7 @@ function CarouselInner<T>(props: CarouselProps<T>, ref: React.ForwardedRef<HTMLD
     const { 
         items, renderItem, effect = 'slide', loop = true, loopMode = 'infinite',
         startIndex = 0, useKeys = true, useWheel = true,
-        spacing = 160, rotation = 20, scaleStep = 0.15,
+        spacing, rotation, scaleStep = 0.15,
         blur = 4, 
         animation = "power",
         showDots = false, 
@@ -20,7 +22,7 @@ function CarouselInner<T>(props: CarouselProps<T>, ref: React.ForwardedRef<HTMLD
         onChange, ...pops 
     } = props;
 
-    const { className, style } = useBase(pops);
+    const { className, style, rest } = useBase(pops);
     const paginationController = useRef<PaginationController>(null)
     const speed = autoPlaySpeed / ( autoPlaySpeed >= 1000 ? 1000 : 1);
 
@@ -55,8 +57,8 @@ function CarouselInner<T>(props: CarouselProps<T>, ref: React.ForwardedRef<HTMLD
 
     const dynamicStyle = {
         ...style,
-        "--carousel-spacing": `${spacing}px`,
-        "--carousel-rotation": `${rotation}deg`,
+        ...(spacing !== undefined ? { "--carousel-spacing": `${spacing}px` } : {}),
+        ...(rotation !== undefined ? { "--carousel-rotation": `${rotation}deg` } : {}),
         "--carousel-blur": `${blur}px`,
         "--carousel-scale-step": scaleStep,
         "--active-index": controller.index,
@@ -64,26 +66,23 @@ function CarouselInner<T>(props: CarouselProps<T>, ref: React.ForwardedRef<HTMLD
     } as React.CSSProperties;
 
     return (
-        <Flex cols aic jcc ref={ref} className={`--carousel --effect-${effect} --loop-${loopMode} ${className}`.trim()} style={dynamicStyle}>
+        <Flex cols aic jcc ref={ref} className={`--carousel --effect-${effect} --loop-${loopMode} ${className}`.trim()} style={dynamicStyle} {...(rest as BoxProps)}>
             <Flex aic jcc className="--carousel-stage rel fill">
                 {items.map((item, i) => {
                     let offset = i - controller.index;
 
                     // Handle Infinite Wrapping
-                    if (loopMode === 'infinite') {
+                    if (loopMode === 'infinite' && items.length > 0) {
                         const total = items.length
                         offset = ((offset + total / 2) % total + total) % total - total / 2;
-                        // const half = Math.floor(items.length / 2);
-                        // if (offset > half) offset -= items.length;
-                        // if (offset < -half) offset += items.length;
                     }
 
                     const isActive = i === controller.index;
 
                     return (
                         <Box 
-                            onMouseEnter={() => isActive && pause()} 
-                            onMouseLeave={() => isActive && resume()}
+                            onMouseEnter={() => autoPlay && isActive && pause()} 
+                            onMouseLeave={() => autoPlay && isActive && resume()}
                             key={i} 
                             className={`--carousel-item-wrapper abs ${isActive ? '--is-active' : ''}`}
                             style={{ 

@@ -34,7 +34,7 @@ const useDialog = () => {
         confirmLabel?: string,
         cancelLabel?: string,
     }) : DialogController => {
-        const { confirmLabel, ...poops } = pops;
+        const { confirmLabel, cancelLabel, ...poops } = pops;
         const id = ctx.add({ 
             type: `dialog`,
             props: { 
@@ -42,7 +42,7 @@ const useDialog = () => {
                 type: DIALOG.Confirm,
                 action: pops.action ?? [
                     { 
-                        label: pops.cancelLabel ?? `Cancel`, 
+                        label: cancelLabel ?? `Cancel`, 
                         kind: `ghost`,
                         onClick: () => {
                             pops.onCancel?.();
@@ -50,7 +50,7 @@ const useDialog = () => {
                         }
                     }, 
                     { 
-                        label: pops.confirmLabel ?? `Confirm`, 
+                        label: confirmLabel ?? `Confirm`, 
                         kind: `solid`,
                         type: `submit`,
                         onClick: (data?: dynamic) => {

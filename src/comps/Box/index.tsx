@@ -1,9 +1,18 @@
-import { useMemo, useRef } from "react";
-import { RefObject } from "react";
+"use client";
+import { Ref, RefObject, useCallback, useRef } from "react";
 import { useBase } from "../../hooks";
 import { BoxProps } from "../../types";
 import { useScrollPhysics } from "@zuzjs/hooks";
 import { useScrollView } from "../ScrollView/context";
+
+const assignRef = <T,>(target: Ref<T> | undefined, value: T | null) => {
+    if (!target) return;
+    if (typeof target === "function") {
+        target(value);
+        return;
+    }
+    (target as { current: T | null }).current = value;
+};
 
 /**
  * Box component.
@@ -33,7 +42,6 @@ const Box = ({
 }: BoxProps) => {
 
     const innerRef = useRef<HTMLDivElement>(null)
-    const targetRef = useMemo(() => ref && typeof ref !== "function" && ref.current ? ref : innerRef, [ref])
     
     // Use provided scrollContainer, or get from ScrollView context
     const scrollViewContainer = useScrollView()
@@ -43,18 +51,25 @@ const Box = ({
         style: _style,
         className,
         rest
-    } = useBase<`div`>(props, targetRef as any)
+    } = useBase<`div`>({ ...props, style }, innerRef as RefObject<HTMLElement | null>)
 
-    useScrollPhysics(targetRef as RefObject<HTMLElement>, scrollPhysics, effectiveScrollContainer as RefObject<HTMLElement>)
+    const { ref: baseRef, ...restProps } = rest
+    const latestRefs = useRef({ ref, baseRef })
+    latestRefs.current = { ref, baseRef }
+
+    const composedRef = useCallback((node: HTMLDivElement | null) => {
+        innerRef.current = node
+        assignRef(latestRefs.current.ref as Ref<HTMLDivElement> | undefined, node)
+        assignRef(latestRefs.current.baseRef as Ref<HTMLDivElement> | undefined, node)
+    }, [])
+
+    useScrollPhysics(innerRef as RefObject<HTMLElement>, scrollPhysics, effectiveScrollContainer as RefObject<HTMLElement>)
 
     return <div 
-        ref={ref || innerRef}
-        style={{
-            ..._style,
-            ...(style || {})
-        }}
+        ref={composedRef}
+        style={_style}
         className={className}
-        {...rest} />
+        {...restProps} />
 }
 
 Box.displayName = `Zuz.Box`

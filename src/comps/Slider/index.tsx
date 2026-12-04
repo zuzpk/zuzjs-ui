@@ -1,5 +1,5 @@
-"use client"
-import { InputEventHandler, useEffect, useRef, useState } from "react";
+"use client";
+import { InputEventHandler, MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useBase } from "../../hooks";
 import { POSITION, SLIDER } from "../../types/enums";
 import Box from "../Box";
@@ -37,9 +37,9 @@ const Slider = ({
     const { 
         type, 
         value: _value = 0, 
-        min : _min = 0, 
-        max : _max = 1, 
-        step : _step = 0.01, 
+        min : _min, 
+        max : _max, 
+        step : _step, 
         onChange,
         showGhostBar,
         showKnobOnHover,
@@ -52,104 +52,74 @@ const Slider = ({
         style,
         rest
     } = useBase(pops)
-    const step = useRef<number>(_step || 0.01).current;
-    const min = useRef<number>(_min || 0).current;
-    const max = useRef<number>(_max || 1).current;
-    const value = useRef<number>(_value || 0).current;
+
+    const min = _min ?? 0;
+    const max = _max ?? 1;
+    const step = _step ?? 0.01;
+
     const input = useRef<HTMLInputElement>(null)
     const slider = useRef<HTMLDivElement>(null)
     const knob = useRef<HTMLDivElement>(null)
     const ghost = useRef<HTMLDivElement>(null);
-    const fill = useRef<HTMLDivElement>(null)
     const track = useRef<HTMLDivElement>(null)
-    const text = useRef<HTMLHeadingElement>(null)
     const tooltipTextRef = useRef<HTMLSpanElement>(null);
     const tooltip = useRef<ToolTipController>(null)
 
-    const percent = (value : number, min : number, max : number) : number => ((value - min) / (max - min)) * 100;
-    
-    const handleInput : InputEventHandler<HTMLInputElement> = (e) => {
-        
-        if (slider.current) {
-            const value = parseFloat(e.currentTarget.value);
-            setTooltipValue(value)
-            const percentage = percent(value, parseFloat(e.currentTarget.min), parseFloat(e.currentTarget.max))
-            slider.current.style.setProperty(`--value`, `${percentage}`);
-            slider.current.setAttribute(`data-value`, `${value}`);
-            onChange && onChange(roundValue ? +value.toFixed(2): value);
+    const setComposedRef = useCallback((node: HTMLDivElement | null) => {
+        slider.current = node;
+        if (!ref) return;
+        if (typeof ref === "function") {
+            ref(node as any);
+        } else {
+            (ref as MutableRefObject<any>).current = node;
         }
+    }, [ref]);
 
-    }
+    const percent = useCallback((val: number, lo: number, hi: number): number => {
+        if (hi === lo) return 0;
+        const pct = ((val - lo) / (hi - lo)) * 100;
+        return Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+    }, []);
 
     const [isDragging, setIsDragging] = useState(false);
-    const [startX, setStartX] = useState(0);
-    const [startValue, setStartValue] = useState(0);
-    const [isHovered, setIsHovered] = useState(false);
 
-    const setTooltipValue = async (v: number | string) => {
+    const setTooltipValue = useCallback((v: number | string) => {
         const displayValue = formatValue 
             ? formatValue(+v) 
             : (roundValue ? (+v).toFixed(2) : Math.round(+v));
         if ( tooltipTextRef.current ) {
             tooltipTextRef.current.textContent = String(displayValue);
         }
-    }
+    }, [formatValue, roundValue]);
 
-    const handleMouseDown = (e: React.MouseEvent) => {
-        setIsDragging(true);
-        setStartX(e.clientX);
-        setStartValue(slider.current ? parseFloat(slider.current.getAttribute(`data-value`)!) : 0);
-        document.body.style.cursor = `ew-resize`
-    };
-
-    const handleMouseMove = (e: MouseEvent) => {
-        if (isDragging) {
-            const deltaX = e.clientX - startX;
-            // Adjust value based on a sensitivity ratio (e.g., 100px = 1 full step or 10% of range)
-            const range = max - min;
-            const sensitivity = 200; // Pixels required to move across the whole range
-            const change = (deltaX / sensitivity) * range;
-            
-            let newValue = Math.max(min, Math.min(startValue + change, max));
-            
-            // Snap to step
-            newValue = Math.round(newValue / step) * step;
-            setTooltipValue(newValue)
-
-            if (slider.current) {
-                const percentage = percent(newValue, min, max);
-                slider.current.style.setProperty(`--value`, `${percentage}`);
-                slider.current.setAttribute(`data-value`, `${newValue}`);
-                if (text.current) text.current.textContent = roundValue ? newValue.toFixed(2) : newValue.toString();
-                onChange && onChange(newValue);
-            }
+    const handleInput : InputEventHandler<HTMLInputElement> = (e) => {
+        if (slider.current) {
+            const nextVal = parseFloat(e.currentTarget.value);
+            setTooltipValue(nextVal)
+            const percentage = percent(nextVal, min, max)
+            slider.current.style.setProperty(`--value`, `${percentage}`);
+            slider.current.setAttribute(`data-value`, `${nextVal}`);
+            onChange && onChange(roundValue ? +nextVal.toFixed(2): nextVal);
         }
-    };
-
-    const handleMouseUp = () => {
-        setIsDragging(false);
-        document.body.style.cursor = `auto`
-    };
-
-    const getPercent = (v: number) => ((v - min) / (max - min)) * 100;
+    }
 
     const handleMouseMoveTrack = (e: React.MouseEvent<HTMLDivElement>) => {
         if (!slider.current) return;
         
         const rect = slider.current.getBoundingClientRect();
+        if (rect.width <= 0) return;
         const x = e.clientX - rect.left;
         const mousePercent = Math.max(0, Math.min(100, (x / rect.width) * 100));
         
         // 1. Fixed Tooltip Value (Actual value, not percent!)
         if (showToolTip && tooltipTextRef.current) {
             const currentVal = input.current ? +input.current.value : _value;
-            setTooltipValue(currentVal * 100); 
-            // Note: CSS Anchors handle the 'x' position now, so no need for setPosition
+            setTooltipValue(currentVal); 
         }
 
         // 2. Ghost Bar Logic
         if (showGhostBar) {
-            const currentPercent = getPercent(input.current ? +input.current.value : _value);
+            const currentPercent = percent(input.current ? +input.current.value : _value, min, max);
             const start = Math.min(currentPercent, mousePercent);
             const width = Math.abs(mousePercent - currentPercent);
             slider.current.style.setProperty('--ghost-start', `${start}`);
@@ -157,97 +127,99 @@ const Slider = ({
         }
     };
 
-    const _handleMouseMoveTrack = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (!props.showGhostBar || !slider.current) return;
-        
-        const rect = slider.current.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const currentPercent = percent(_value, min, max); // Where the knob is
-        const mousePercent = Math.max(0, Math.min(100, (x / rect.width) * 100));
-        
-        // Update Tooltip only if enabled
-        if (showToolTip && tooltipTextRef.current) {
-            // const hoverVal = _min + (mousePercent / 100) * (_max - _min);
-            // const displayValue = formatValue 
-            //     ? formatValue(hoverVal) 
-            //     : (roundValue ? hoverVal.toFixed(2) : Math.round(hoverVal));
-            // tooltipTextRef.current.textContent = String(displayValue);
-            // slider.current.style.setProperty('--mouse-x', `${mousePercent}%`);
-            // setTooltipValue(getPercent(input.current ? +input.current.value : _value))
-            setTooltipValue(currentPercent)
-            // tooltip.current?.setPosition({ x, y: -36 })
-        }
-
-        if (showGhostBar) {
-            const currentPercent = getPercent(input.current ? +input.current.value : _value);
-            const start = Math.min(currentPercent, mousePercent);
-            const width = Math.abs(mousePercent - currentPercent);
-            slider.current.style.setProperty('--ghost-start', `${start}`);
-            slider.current.style.setProperty('--ghost-width', `${width}`);
-        }
-
-        // Calculate the start point and the width of the ghost
-        // const start = Math.min(currentPercent, mousePercent);
-        // const width = Math.abs(mousePercent - currentPercent);
-
-        // slider.current.style.setProperty('--ghost-start', `${start}`);
-        // slider.current.style.setProperty('--ghost-width', `${width}`);
-    };
-
     useEffect(() => {
-        if (slider.current) {
-            slider.current
-                .style
-                .setProperty(
-                    `--value`, 
-                    input.current ? 
-                        `${percent(parseFloat(input.current.value), parseFloat(input.current.min), parseFloat(input.current.max))}`
-                        : value.toString()
-                );
-        }
-    }, [])
-
-    useEffect(() => {
-        if (isDragging) {
-            document.addEventListener('mousemove', handleMouseMove);
-            document.addEventListener('mouseup', handleMouseUp);
-        } else {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-        }
-
+        if (!isDragging || typeof window === "undefined") return;
+        const stopDragging = () => setIsDragging(false);
+        window.addEventListener("pointerup", stopDragging);
+        window.addEventListener("pointercancel", stopDragging);
+        window.addEventListener("mouseup", stopDragging);
         return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
+            window.removeEventListener("pointerup", stopDragging);
+            window.removeEventListener("pointercancel", stopDragging);
+            window.removeEventListener("mouseup", stopDragging);
         };
     }, [isDragging]);
 
     useEffect(() => {
-        const percentage = percent(_value, min, max);
+        const clampedVal = Number.isFinite(_value) ? _value : min;
+        if (input.current && parseFloat(input.current.value) !== clampedVal) {
+            input.current.value = String(clampedVal);
+        }
+        const percentage = percent(clampedVal, min, max);
         slider.current?.style.setProperty(`--value`, `${percentage}`);
-        setTooltipValue(_value)
-    }, [_value, min, max, tooltipTextRef.current]);
+        slider.current?.setAttribute(`data-value`, `${clampedVal}`);
+        setTooltipValue(clampedVal);
+    }, [_value, min, max, percent, setTooltipValue]);
+
+    const {
+        disabled,
+        readOnly,
+        name,
+        id,
+        onMouseMove: externalOnMouseMove,
+        onPointerDown: externalOnPointerDown,
+        onPointerUp: externalOnPointerUp,
+        onMouseDown: externalOnMouseDown,
+        onMouseUp: externalOnMouseUp,
+        ...remainingRest
+    } = rest as Record<string, any>;
+
+    const inputAriaProps: Record<string, unknown> = {};
+    const containerRest: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(remainingRest)) {
+        if (k.startsWith("aria-")) {
+            inputAriaProps[k] = v;
+        } else {
+            containerRest[k] = v;
+        }
+    }
 
     const renderSliderContent = () => (
         <Box
-            ref={slider}
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            onMouseMove={handleMouseMoveTrack}
-            className={`--slider --${type || SLIDER.Default} ${showKnobOnHover ? '--knob-hover' : ''} flex rel ${className}`.trim()}
+            {...containerRest}
+            ref={setComposedRef}
+            onMouseMove={(e: React.MouseEvent<HTMLDivElement>) => {
+                handleMouseMoveTrack(e);
+                externalOnMouseMove?.(e);
+            }}
+            onPointerDown={(e: React.PointerEvent<HTMLDivElement>) => {
+                if (!disabled) setIsDragging(true);
+                externalOnPointerDown?.(e);
+            }}
+            onPointerUp={(e: React.PointerEvent<HTMLDivElement>) => {
+                setIsDragging(false);
+                externalOnPointerUp?.(e);
+            }}
+            onMouseDown={(e: React.MouseEvent<HTMLDivElement>) => {
+                if (!disabled) setIsDragging(true);
+                externalOnMouseDown?.(e);
+            }}
+            onMouseUp={(e: React.MouseEvent<HTMLDivElement>) => {
+                setIsDragging(false);
+                externalOnMouseUp?.(e);
+            }}
+            className={`--slider --${type || SLIDER.Default} ${showKnobOnHover ? '--knob-hover' : ''} ${disabled ? '--disabled' : ''} flex rel ${className}`.trim()}
             style={{ ...style }}>
             <Box ref={track} className={`--slider-track abs fill`} />
             {showGhostBar && <Box ref={ghost} className="--slider-ghost abs fill" />}
-            <Box  className={`--slider-track-filled abs fill`} style={{ width: `calc(var(--value) * 1%)` }} />
+            <Box className={`--slider-track-filled abs fill`} style={{ width: `calc(var(--value) * 1%)` }} />
             <Box ref={knob} className={`--slider-knob --tooltip-knob abs`} />
 
             <Input 
+                {...inputAriaProps}
                 ref={input}
+                id={id}
+                name={name}
+                disabled={disabled}
+                readOnly={readOnly}
                 onInput={handleInput}
+                onPointerDown={() => { if (!disabled) setIsDragging(true); }}
+                onPointerUp={() => setIsDragging(false)}
+                onPointerCancel={() => setIsDragging(false)}
                 className={`abs fill`}
-                tabIndex={0}
+                tabIndex={disabled ? -1 : 0}
                 type={type || SLIDER.Default} 
-                defaultValue={value || 0}
+                defaultValue={_value}
                 step={step} 
                 max={max} 
                 min={min} />

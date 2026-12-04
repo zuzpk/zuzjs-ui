@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useMemo, useRef, useCallback } from 'react';
+import { MutableRefObject, Ref, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useBase } from '../../hooks';
 import { useTheme } from '../../hooks/useColorScheme';
 import { Variant } from '../../types';
@@ -101,6 +101,10 @@ const Input = ({ ref, ...props } : InputProps) => {
         value,
         mask,
         onKeyDown: onKeyDownProp,
+        onInput: onInputProp,
+        onBeforeInput: onBeforeInputProp,
+        onFocus: onFocusProp,
+        onBlur: onBlurProp,
         ...pops 
     } = props
 
@@ -110,13 +114,25 @@ const Input = ({ ref, ...props } : InputProps) => {
         rest
     } = useBase<"input">(pops)
 
+    const {
+        ref: restRef,
+        onInput: restOnInput,
+        onBeforeInput: restOnBeforeInput,
+        onFocus: restOnFocus,
+        onBlur: restOnBlur,
+        onKeyDown: restOnKeyDown,
+        ...inputRest
+    } = rest as typeof rest & {
+        ref?: Ref<HTMLInputElement>;
+    };
+
     const { variant: themeVariant } = useTheme(true)!
     const inputRef = useRef<HTMLInputElement>(null);
     const form = useFormActions()
     const error = useFormFieldError(name)
     const formValue = useFormFieldValue(name)
+    const prevFormValueRef = useRef<unknown>(formValue)
     const setFieldValue = form?.setFieldValue
-    const deleteFieldValue = form?.deleteFieldValue
     const inForm = Boolean(name && setFieldValue)
 
     // Mask configuration
@@ -304,7 +320,8 @@ const Input = ({ ref, ...props } : InputProps) => {
 
         if (inForm && name) setFieldValue?.(name, val);
 
-        props.onInput?.(event);
+        onInputProp?.(event);
+        restOnInput?.(event);
 
     }
 
@@ -316,6 +333,9 @@ const Input = ({ ref, ...props } : InputProps) => {
      * terms of the flat raw value, reapply the mask, and place the caret.
      */
     const handleBeforeInput = (event: React.FormEvent<HTMLInputElement>) => {
+        onBeforeInputProp?.(event as any);
+        restOnBeforeInput?.(event as any);
+        if (event.defaultPrevented) return;
         if (!maskPattern || numeric) return;
 
         const input = inputRef.current;
@@ -382,7 +402,11 @@ const Input = ({ ref, ...props } : InputProps) => {
             ? Math.min(patternCharPositions[clampedRawIndex], newMasked.length)
             : newMasked.length;
 
-        input.setSelectionRange(caretPos, caretPos);
+        try {
+            input.setSelectionRange(caretPos, caretPos);
+        } catch {
+            // Some input types (e.g. email, number) do not support setSelectionRange.
+        }
 
         // Let the normal input pipeline (setFieldValue / props.onInput) run
         // through the single existing codepath instead of duplicating it here.
@@ -393,6 +417,7 @@ const Input = ({ ref, ...props } : InputProps) => {
         // Deletion (Backspace/Delete) for masked inputs is now fully handled
         // in handleBeforeInput, including selection ranges and forward delete.
         onKeyDownProp?.(e);
+        restOnKeyDown?.(e);
         if (e.defaultPrevented) return;
         if (e.key === 'Enter') {
             onConfirm?.(e.currentTarget.value);
@@ -406,7 +431,8 @@ const Input = ({ ref, ...props } : InputProps) => {
             e.currentTarget.placeholder = getDisplayPlaceholder();
         }
         
-        props.onFocus?.(e);
+        onFocusProp?.(e);
+        restOnFocus?.(e);
     }
 
     const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
@@ -422,26 +448,64 @@ const Input = ({ ref, ...props } : InputProps) => {
             }
         }
         
-        props.onBlur?.(e);
+        onBlurProp?.(e);
+        restOnBlur?.(e);
     }
 
-    // If the store value changes externally, update the DOM value
-    useEffect(() => {
-        if (inputRef.current && name && formValue !== undefined) {
-            const newValue = maskPattern && formValue ? applyMask(getRawValue(String(formValue))) : String(formValue);
-            if (inputRef.current.value !== newValue) {
-                inputRef.current.value = newValue;
+    const isMaskAligned = useCallback((val: string): boolean => {
+        if (!maskPattern || !val) return false;
+        let hasLiteral = false;
+        for (let i = 0; i < val.length && i < maskPattern.length; i++) {
+            const patternChar = maskPattern[i];
+            if (!isPatternChar(patternChar)) {
+                hasLiteral = true;
+                if (val[i] !== patternChar) return false;
             }
         }
-    }, [formValue, name, maskPattern, applyMask, getRawValue]);
+        return hasLiteral;
+    }, [maskPattern]);
 
+    // If the store value changes externally (including reset to undefined/null), update the DOM value
     useEffect(() => {
-        return () => {
-            if (inForm && name) deleteFieldValue?.(name);
-        };
-    }, [deleteFieldValue, inForm, name]);
+        const prevVal = prevFormValueRef.current;
+        prevFormValueRef.current = formValue;
+
+        if (!inputRef.current || !name) return;
+
+        if (formValue === undefined || formValue === null) {
+            if (formValue === null || prevVal !== undefined) {
+                if (inputRef.current.value !== '') {
+                    inputRef.current.value = '';
+                }
+            }
+            return;
+        }
+
+        const strVal = String(formValue);
+        const newValue = maskPattern && strVal
+            ? applyMask(isMaskAligned(strVal) ? getRawValue(strVal) : strVal)
+            : strVal;
+        if (inputRef.current.value !== newValue) {
+            inputRef.current.value = newValue;
+        }
+    }, [formValue, name, maskPattern, applyMask, getRawValue, isMaskAligned]);
+
+    const mergedRef = useCallback((node: HTMLInputElement | null) => {
+        inputRef.current = node;
+        if (typeof ref === 'function') {
+            ref(node);
+        } else if (ref) {
+            (ref as MutableRefObject<HTMLInputElement | null>).current = node;
+        }
+        if (typeof restRef === 'function') {
+            restRef(node);
+        } else if (restRef) {
+            (restRef as MutableRefObject<HTMLInputElement | null>).current = node;
+        }
+    }, [ref, restRef]);
   
     return <input
+        {...inputRest}
         name={name}
         className={`--input --${variant || themeVariant || Variant.Medium} ${error ? '--has-error' : ''} --flex ${className}`.trim()}
         style={style}
@@ -451,13 +515,7 @@ const Input = ({ ref, ...props } : InputProps) => {
         onKeyDown={handleKeyDown}
         onFocus={handleFocus}
         onBlur={handleBlur}
-        ref={(node) => {
-            // Handle both our internal ref and the forwarded ref
-            (inputRef as any).current = node;
-            if (typeof ref === 'function') ref(node);
-            else if (ref) (ref as any).current = node;
-        }}
-        {...rest} />
+        ref={mergedRef} />
         
 }
 

@@ -1,4 +1,6 @@
-import { forwardRef } from "react";
+"use client";
+
+import { forwardRef, MutableRefObject, Ref, useCallback } from "react";
 import { useBase } from "../../hooks";
 import { useTheme } from "../../hooks/useColorScheme";
 import { Variant } from "../../types/enums";
@@ -33,7 +35,27 @@ const Icon = forwardRef<HTMLDivElement, IconProps>((props, ref) => {
         rest
     } = useBase<"div">(pops);
 
+    const { ref: restRef, ...divRest } = rest as typeof rest & { ref?: Ref<HTMLDivElement> };
+
+    const mergedRef = useCallback((node: HTMLDivElement | null) => {
+        if (typeof ref === "function") {
+            ref(node);
+        } else if (ref) {
+            (ref as MutableRefObject<HTMLDivElement | null>).current = node;
+        }
+        if (typeof restRef === "function") {
+            restRef(node);
+        } else if (restRef) {
+            (restRef as MutableRefObject<HTMLDivElement | null>).current = node;
+        }
+    }, [ref, restRef]);
+
+    const isStringName = typeof name === "string";
+    const safePathCount = Math.max(0, Math.floor(pathCount || 0));
+
     return <div
+        aria-hidden={!divRest["aria-label"] ? true : undefined}
+        {...divRest}
         style={{
             color,
             display: "inline-flex",
@@ -44,13 +66,14 @@ const Icon = forwardRef<HTMLDivElement, IconProps>((props, ref) => {
             ...style,
             ...(size ? { fontSize: size } : {})
         }}
-        className={`${prefix ?? `icon`}-${name} --icon --${variant || themeVariant || Variant.Small} ${className}`.trim()}
-        ref={ref} 
-        {...rest}>
-            {Array(pathCount || 0).fill(0).map((p, i) => <Span
-                key={`${name}-layer-${i}`}
-                className={`path${i+1}`}
-            />)}
+        className={`${isStringName ? `${prefix ?? `icon`}-${name}` : ``} --icon --${variant || themeVariant || Variant.Small} ${className}`.trim()}
+        ref={mergedRef}>
+            {isStringName
+                ? Array.from({ length: safePathCount }, (_, i) => <Span
+                    key={`${name}-layer-${i}`}
+                    className={`path${i + 1}`}
+                />)
+                : name}
         </div>
 
 })

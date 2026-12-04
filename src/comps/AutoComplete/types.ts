@@ -37,7 +37,7 @@ export type AutoCompleteDynamicOptions = {
      * transformResponse: (data) => data.results.map(item => item.name)
      * ```
      */
-    transformResponse?: (data: dynamic) => string[];
+    transformResponse?: (data: dynamic) => (string | dynamic)[];
     
     /**
      * Minimum characters before triggering search
@@ -52,7 +52,7 @@ export type AutoCompleteDynamicOptions = {
     debounce?: number;
 }
 
-export type AutoCompleteProps = Omit<InputProps, 'onSelect'> & {
+export type AutoCompleteProps = Omit<InputProps, 'onSelect' | 'onChange'> & {
     /**
      * Data source for suggestions
      * 

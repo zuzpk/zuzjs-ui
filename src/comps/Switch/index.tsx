@@ -1,7 +1,12 @@
+"use client";
 import { Ref } from "react"
 import { CHECKBOX } from "../../types/enums"
 import CheckBox from "../CheckBox"
 import { CheckboxHandler, CheckBoxProps } from "../CheckBox/types"
+
+export type SwitchProps = Omit<CheckBoxProps, "type"> & {
+    ref?: Ref<CheckboxHandler>
+}
 
 /**
  * Switch component.
@@ -25,11 +30,9 @@ import { CheckboxHandler, CheckBoxProps } from "../CheckBox/types"
 const Switch = ({
     ref,
     ...props
-} : CheckBoxProps & {
-    ref?: Ref<CheckboxHandler>
-}) => {
+} : SwitchProps) => {
 
-    return <CheckBox type={CHECKBOX.Switch} {...props} ref={ref} />
+    return <CheckBox role="switch" {...props} type={CHECKBOX.Switch} ref={ref} />
 
 }
 

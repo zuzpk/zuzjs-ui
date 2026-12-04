@@ -1,28 +1,35 @@
-import { PubSub } from "@zuzjs/core"
-import { CSSProperties, ReactNode, useState } from "react"
-import Box from "../Box"
-import SVGIcons from "../svgicons"
-import type { Column } from "./types"
+"use client";
+import { PubSub } from "@zuzjs/core";
+import { CSSProperties, MouseEvent, ReactNode } from "react";
+import Box from "../Box";
+import SVGIcons from "../svgicons";
+import type { Column } from "./types";
 
 const TColumn = <T, >(props: Column<T> & { 
     idx: number,
     style?: CSSProperties,
     pubsub: PubSub,
-    sortBy?: string | null
+    sortBy?: string | null,
+    sortDir?: number,
+    onClick?: (e: MouseEvent<HTMLDivElement>) => void,
 }) => {
 
-    const { idx, id, as, weight, style, value, render, resize, sortBy, sortable, onSort } = props
+    const { idx, id, as, weight, style, value, render, resize, sortBy, sortDir, sortable, onSort, onClick } = props;
 
-    const [ _sort, setSort ] = useState<number>(0)
+    const isSorted = sortBy !== null && sortBy !== undefined && String(sortBy) === String(id);
+    const currentDir = isSorted ? (sortDir ?? 1) : 0;
 
-    const _onSort = () => {
-        if ( sortable ){
-            onSort?.(String(id), _sort == 1 ? -1 : 1)
-            setSort(prev => prev == 1 ? -1 : 1)
+    const _onSort = (e: MouseEvent<HTMLDivElement>) => {
+        onClick?.(e);
+        if (sortable) {
+            const nextDir = currentDir === 1 ? -1 : 1;
+            onSort?.(String(id), nextDir);
         }
-    }
+    };
 
     return <Box 
+        role={idx === -1 ? "columnheader" : "cell"}
+        aria-sort={idx === -1 && sortable ? (isSorted ? (currentDir === 1 ? "ascending" : "descending") : "none") : undefined}
         style={{
             flex: weight || 1,
             ...style
@@ -32,12 +39,10 @@ const TColumn = <T, >(props: Column<T> & {
         <Box as={`--colv`}>
             {value as ReactNode}
         </Box>
-        { idx == -1 
+        { idx === -1 
             && sortable
-            && sortBy == id
-            && <Box as={`--arrow flex aib`}>{_sort == 1 ? SVGIcons.arrowUp : SVGIcons.arrowDown}</Box> }
-        {/* { idx == -1 && _sort != 0 && <Box as={`--arrow flex aib`}>{_sort == 1 ? SVGIcons.arrowUp : SVGIcons.arrowDown}</Box> } */}
-        {/* { idx == -1 && _sort && <Box as={`--arrow flex aib`}>{_sort == 1 ? SVGIcons.arrowUp : SVGIcons.arrowDown}</Box> } */}
+            && isSorted
+            && <Box as={`--arrow flex aib`}>{currentDir === 1 ? SVGIcons.arrowUp : SVGIcons.arrowDown}</Box> }
     </Box>
 
 }

@@ -1,7 +1,7 @@
-"use client"
+"use client";
 import { _, clamp, uuid, withPost, withGet, dynamic } from "@zuzjs/core";
 import { useAnchor, useDebounce } from "@zuzjs/hooks";
-import { forwardRef, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useBase from "../../hooks/useBase";
 import { useTheme } from "../../hooks/useColorScheme";
@@ -174,7 +174,8 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
 
     const { className: autoCompleteStyle } = useBase({ as: withStyle || `` } as Props<`div`>)
     const { style } = useBase(pops)
-    const { variant: themeVariant } = useTheme(true)!
+    const theme = useTheme(true)
+    const themeVariant = theme?.variant
 
     const [choosing, setChoosing] = useState(false)
     const [items, setItems] = useState<string[]>([])
@@ -197,10 +198,29 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
     const highlightedIndexRef = useRef<number | null>(null)
     const loadingRef = useRef(false)
     const errorRef = useRef<string | null>(null)
+    const tokensRef = useRef<AutoCompleteToken[]>([])
+    const requestIdRef = useRef(0)
+    const mountedRef = useRef(true)
+
+    const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+        _container.current = node
+        if (typeof ref === "function") ref(node)
+        else if (ref && typeof ref === "object") (ref as { current: HTMLDivElement | null }).current = node
+    }, [ref])
+
+    useEffect(() => {
+        mountedRef.current = true
+        return () => {
+            mountedRef.current = false
+            requestIdRef.current += 1
+        }
+    }, [])
 
     propsRef.current = props
 
-    const _id = useMemo(() => pops.name || uuid(12), [])
+    const reactId = useId()
+    const _id = pops.name || reactId
+    const _listId = `${_id}-list`
     const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null);
     const [lastQuery, setLastQuery] = useState<string | null>(null);
     const [lastSuggestions, setLastSuggestions] = useState<string[]>([]);
@@ -213,6 +233,7 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
     lastQueryRef.current = lastQuery
     loadingRef.current = loading
     errorRef.current = error
+    tokensRef.current = tokens
 
     // Resolve action URL - prioritize dynamic.action over legacy action prop
     const actionUrl = dynamicConfig?.action || legacyAction || null;
@@ -254,6 +275,7 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
     const fetchSuggestions = async (query: string) => {
         if (!actionUrl) return;
 
+        const reqId = ++requestIdRef.current;
         setLoading(true);
         setError(null);
 
@@ -266,6 +288,8 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
             const response = method === 'GET'
                 ? await withGet<dynamic>(actionUrl, requestData)
                 : await withPost<dynamic>(actionUrl, requestData);
+
+            if (!mountedRef.current || reqId !== requestIdRef.current) return;
 
             const suggestions = transformResponse(response);
 
@@ -290,14 +314,17 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
                 setRawItems([]);
             }
         } catch (err: any) {
+            if (!mountedRef.current || reqId !== requestIdRef.current) return;
             console.error('AutoComplete fetch error:', err);
             setError(err.message || 'Failed to fetch suggestions');
             setItems([]);
             setRawItems([]);
         } finally {
-            setLoading(false);
-            setHighlightedIndex(null);
-            highlightedIndexRef.current = null;
+            if (mountedRef.current && reqId === requestIdRef.current) {
+                setLoading(false);
+                setHighlightedIndex(null);
+                highlightedIndexRef.current = null;
+            }
         }
     };
 
@@ -308,6 +335,8 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
         onChange?.(value);
 
         if (value === '') {
+            requestIdRef.current += 1;
+            setLoading(false);
             setChoosing(false);
             setItems([]);
             setRawItems([]);
@@ -348,80 +377,68 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
         if (!item || committingRef.current) return;
         committingRef.current = true;
 
-        const {
-            onSelect: select,
-            onChange: change,
-            clearOnSelect: shouldClear,
-            tokenize: isTokenize,
-        } = propsRef.current;
+        try {
+            const {
+                onSelect: select,
+                onChange: change,
+                clearOnSelect: shouldClear,
+                tokenize: isTokenize,
+            } = propsRef.current;
 
-        // Handle tokenize mode
-        if (isTokenize) {
-            // Check if token already exists
-            setTokens(prev => {
-                const exists = prev.some(t => t.value === item);
-                if (exists) {
-                    // Token already selected, just clear input
-                    if (innerRef.current) innerRef.current.value = ``;
-                    setChoosing(false);
-                    setItems([]);
-                    setRawItems([]);
-                    setHighlightedIndex(null);
-                    highlightedIndexRef.current = null;
-                    committingRef.current = false;
-                    return prev;
-                }
-                
-                // Add new token
-                const newToken: AutoCompleteToken = {
-                    id: uuid(12),
-                    value: item,
-                    item: rawItem || wrapPrimitiveItem(item, toDataKeys(propsRef.current.dataKey, propsRef.current.data))
-                };
-                const newTokens = [...prev, newToken];
-                
-                // Notify parent with array of values
-                select?.(newTokens.map(t => t.value), newTokens.map(t => t.item));
-                
-                // Clear input for next selection
+            // Handle tokenize mode
+            if (isTokenize) {
+                const currentTokens = tokensRef.current;
+                const exists = currentTokens.some(t => t.value === item);
+
                 if (innerRef.current) innerRef.current.value = ``;
-                change?.(``);
-                
-                return newTokens;
-            });
-            
+                setChoosing(false);
+                setItems([]);
+                setRawItems([]);
+                setHighlightedIndex(null);
+                highlightedIndexRef.current = null;
+
+                if (!exists) {
+                    const newToken: AutoCompleteToken = {
+                        id: uuid(12),
+                        value: item,
+                        item: rawItem || wrapPrimitiveItem(item, toDataKeys(propsRef.current.dataKey, propsRef.current.data))
+                    };
+                    const newTokens = [...currentTokens, newToken];
+                    tokensRef.current = newTokens;
+                    setTokens(newTokens);
+                    select?.(newTokens.map(t => t.value), newTokens.map(t => t.item));
+                    change?.(``);
+                }
+                return;
+            }
+
+            // Standard single selection mode
+            if (innerRef.current) {
+                innerRef.current.value = shouldClear === true ? `` : item;
+            }
+
             setChoosing(false);
             setItems([]);
             setRawItems([]);
             setHighlightedIndex(null);
             highlightedIndexRef.current = null;
-            committingRef.current = false;
-            return;
+
+            select?.(item, rawItem);
+            if (shouldClear === true) change?.(``);
+        } finally {
+            queueMicrotask(() => {
+                committingRef.current = false;
+            });
         }
-
-        // Standard single selection mode
-        if (innerRef.current) {
-            innerRef.current.value = shouldClear === true ? `` : item;
-        }
-
-        setChoosing(false);
-        setItems([]);
-        setRawItems([]);
-        setHighlightedIndex(null);
-        highlightedIndexRef.current = null;
-
-        select?.(item, rawItem);
-        if (shouldClear === true) change?.(``);
     }, []);
 
     // Remove token handler
     const removeToken = useCallback((tokenId: string) => {
-        setTokens(prev => {
-            const newTokens = prev.filter(t => t.id !== tokenId);
-            const { onSelect: select } = propsRef.current;
-            select?.(newTokens.map(t => t.value), newTokens.map(t => t.item));
-            return newTokens;
-        });
+        const newTokens = tokensRef.current.filter(t => t.id !== tokenId);
+        tokensRef.current = newTokens;
+        setTokens(newTokens);
+        const { onSelect: select } = propsRef.current;
+        select?.(newTokens.map(t => t.value), newTokens.map(t => t.item));
     }, []);
 
     const updateInputValue = useCallback((index: number) => {
@@ -531,7 +548,7 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
 
     const trigger = useMemo(() => (
         <Box
-            ref={_container}
+            ref={setContainerRef}
             style={style}
             className={`--autocomplete --autocomplete-anchor --${pops.size || themeVariant || Variant.Medium} flex aic rel ${autoCompleteStyle}${tokens.length > 0 ? ` --has-tokens` : ``}`.trim()}
         >
@@ -565,6 +582,10 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
             <Input
                 {...pops}
                 ref={innerRef}
+                role="combobox"
+                aria-expanded={shouldShowDropdown}
+                aria-controls={_listId}
+                aria-autocomplete="list"
                 autoComplete="off"
                 onChange={debounce}
                 onKeyDown={handleKeyDown}
@@ -580,7 +601,7 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
                 )}
             </Box>
         </Box>
-    ), [style, pops, autoCompleteStyle, themeVariant, loading, shouldShowDropdown, debounce, handleKeyDown, handleFocus, tokens, removeToken]);
+    ), [setContainerRef, style, pops, autoCompleteStyle, themeVariant, loading, shouldShowDropdown, _listId, debounce, handleKeyDown, handleFocus, tokens, removeToken]);
 
     const { root, canUseDocument, floatingRef, floatingStyle, isPositioned, anchorRef } = useAnchor(trigger, '--autocomplete-anchor', {
         preferredPlacement: 'bottom',
@@ -727,7 +748,7 @@ const AutoComplete = forwardRef<HTMLDivElement, AutoCompleteProps>((props, ref) 
             }}
         >
             <List
-                id={_id}
+                id={_listId}
                 ref={suggestionRef}
                 className={`--options-content flex cols`}
                 items={suggestionItems}

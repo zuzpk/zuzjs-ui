@@ -1,20 +1,21 @@
 import { useDrag, useDrop } from "@zuzjs/hooks"
-import { ComponentPropsWithRef, CSSProperties, JSX, Ref, RefObject, useContext, useLayoutEffect } from "react"
+import { ComponentPropsWithRef, CSSProperties, JSX, Ref, RefObject, useCallback, useContext, useMemo, useRef } from "react"
 import { TimelineContext } from "../comps/Timeline"
 import { cleanProps } from "../funs"
 import { buildClassString } from "../funs/css"
 import { dynamic, Props, ZuzProps } from "../types"
 import useFx from "./useFx"
+import useIsomorphicLayoutEffect from "./useIsomorphicLayoutEffect"
 
 type CSSVarStyle = CSSProperties & Record<`--${string}`, string | number>;
 
-const setRef = <T,>(target: Ref<T> | undefined, value: T) => {
+const setRef = <T,>(target: Ref<T> | undefined, value: T | null) => {
     if (!target) return;
     if (typeof target === "function") {
         target(value);
         return;
     }
-    (target as { current: T }).current = value;
+    (target as { current: T | null }).current = value;
 }
 
 const toCssSize = (value?: string | number): string | undefined => {
@@ -22,9 +23,18 @@ const toCssSize = (value?: string | number): string | undefined => {
     return typeof value === "number" ? `${value}px` : value;
 }
 
+const safeSerialize = (value: unknown): string => {
+    if (!value) return "";
+    try {
+        return JSON.stringify(value);
+    } catch {
+        return String(value);
+    }
+};
+
 const useBase = <T extends keyof JSX.IntrinsicElements>(
     props: Props<T>, 
-    ref?: RefObject<HTMLElement>
+    ref?: RefObject<HTMLElement | null>
 ) : {
     style: CSSProperties,
     className: string,
@@ -59,13 +69,16 @@ const useBase = <T extends keyof JSX.IntrinsicElements>(
     const timelineCtx = useContext(TimelineContext);
     const registerLayer = timelineCtx?.registerLayer;
     const unregisterLayer = timelineCtx?.unregisterLayer;
-    const timelineSignature = timelineLayer ? JSON.stringify(timelineLayer) : ``;
+    const timelineSignature = timelineLayer ? safeSerialize(timelineLayer) : ``;
+    const timelineLayerRef = useRef(timelineLayer);
+    timelineLayerRef.current = timelineLayer;
 
-    useLayoutEffect(() => {
-        if (!timelineLayer || !registerLayer || !unregisterLayer) return;
-        registerLayer(timelineLayer);
-        return () => unregisterLayer(timelineLayer.id);
-    }, [registerLayer, timelineLayer, timelineSignature, unregisterLayer]);
+    useIsomorphicLayoutEffect(() => {
+        const layer = timelineLayerRef.current;
+        if (!layer || !registerLayer || !unregisterLayer) return;
+        registerLayer(layer);
+        return () => unregisterLayer(layer.id);
+    }, [registerLayer, timelineSignature, unregisterLayer]);
 
     // Resolved timeline effects for this layer (empty when no provider or no id match)
     const timelineStyle: CSSProperties = (timelineLayerId && timelineCtx?.effects?.[timelineLayerId] && !timelineCtx?.waapi?.enabled)
@@ -107,28 +120,37 @@ const useBase = <T extends keyof JSX.IntrinsicElements>(
     const incomingRef = (rest as ComponentPropsWithRef<T>).ref as Ref<HTMLElement> | undefined;
     const shouldInjectComposedRef = Boolean(draggable || droppable || incomingRef || timelineRoot);
 
-    const composedRef: Ref<HTMLElement> = (node) => {
-        setRef(incomingRef, node as HTMLElement);
-        setRef(ref as Ref<HTMLElement> | undefined, node as HTMLElement);
-        if (timelineRoot && timelineCtx?.containerRef) {
-            timelineCtx.containerRef.current = node as HTMLDivElement | null;
+    const latestRefs = useRef({ incomingRef, ref, timelineRoot, timelineCtx, draggable, dragRef, droppable, dropRef });
+    latestRefs.current = { incomingRef, ref, timelineRoot, timelineCtx, draggable, dragRef, droppable, dropRef };
+
+    const composedRef = useCallback((node: HTMLElement | null) => {
+        const r = latestRefs.current;
+        setRef(r.incomingRef, node);
+        setRef(r.ref as Ref<HTMLElement> | undefined, node);
+        if (r.timelineRoot && r.timelineCtx?.containerRef) {
+            r.timelineCtx.containerRef.current = node as HTMLDivElement | null;
         }
-        if (draggable) dragRef(node as HTMLElement | null);
-        if (droppable) dropRef(node as HTMLElement | null);
-    };
+        if (r.draggable) r.dragRef(node);
+        if (r.droppable) r.dropRef(node);
+    }, []);
 
     const zuzClasses = [
         className,
         busy === true ? `--is-busy` : ``,
         stripes ? `--has-stripes --stripes-${stripes}` : ``
-
     ].filter(Boolean).join(` `)
 
-    const animationConfig = autoTransition ? {
-        transition: autoTransition,
-        duration: 0.3
-    } : fx || {}
-    const { style: transitionStyle } = useFx(animationConfig, ref);
+    const animationConfig = useMemo(() => {
+        if (autoTransition) {
+            return {
+                transition: autoTransition,
+                duration: 0.3
+            };
+        }
+        return fx;
+    }, [autoTransition, fx]);
+
+    const { style: transitionStyle } = useFx(animationConfig, ref as RefObject<HTMLElement> | undefined);
 
     const skeletonStyle: CSSVarStyle = {};
     if (skeleton?.enabled) {
@@ -152,7 +174,8 @@ const useBase = <T extends keyof JSX.IntrinsicElements>(
         }
     }
 
-    const manifestClasses = buildClassString(as ?? ``)
+    const asKey = Array.isArray(as) ? as.join(" ") : (as ?? ``);
+    const manifestClasses = useMemo(() => buildClassString(asKey), [asKey]);
 
     const customFontSize = textSize ? { "--text-size-custom": typeof textSize === "number" ? `${textSize}px` : textSize } as React.CSSProperties : {}
 
@@ -176,7 +199,7 @@ const useBase = <T extends keyof JSX.IntrinsicElements>(
             dragClassName,
             dropClassName,
             square ? `--ratio-square` : ``
-        ].join(` `).trim(),
+        ].filter(Boolean).join(` `),
         rest: {
             ...dragRest,
             ...dropRest,

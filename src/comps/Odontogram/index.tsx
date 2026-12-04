@@ -1,7 +1,8 @@
+"use client";
 import React, { useCallback, useMemo, useState } from "react";
 import { CX, CY, VIEWBOX_H, VIEWBOX_W } from "./layout";
 import { DEFAULT_THEME } from "./theme";
-import { getTooth, getToothShape, resolveToothId, TOOTH_SHAPES } from "./teeth";
+import { getTooth, resolveToothId, TOOTH_SHAPES } from "./teeth";
 import { ToothView } from "./ToothView";
 import type { OdontogramProps, OdontogramTheme, ToothId, ToothRef } from "./types";
 
@@ -56,7 +57,7 @@ export default function Odontogram({
       }
       else onToothClick?.(getTooth(id)!, selected.has(id));
     },
-    [selected, multiple, isControlled, onChange, onToothClick]
+    [selected, multiple, isControlled, toggle, onChange, onToothClick]
   );
 
   return (

@@ -1,4 +1,4 @@
-"use client"
+"use client";
 import { forwardRef, useEffect, useState } from "react";
 import { Position, TRANSITION_CURVES, Variant } from "../../types/enums";
 import Button from "../Button";
@@ -33,25 +33,38 @@ const CookiesConsent = forwardRef<HTMLDivElement, CookieConsentProps>((props, re
 
     const handleAction = async (action: 1 | 0) => {
         setAccepted(action == 1 ? `accepted` : `rejected`)
-        localStorage.setItem('--ccnt', String(action))
+        try {
+            if (typeof window !== "undefined" && window.localStorage) {
+                window.localStorage.setItem('--ccnt', String(action))
+            }
+        } catch {
+            // Ignore storage errors (private browsing / quota / SSR)
+        }
         if ( action == 0 ) onReject?.()
         if ( action == 1 ) onAccept?.()
     }
 
     useEffect(() => {
-        const action = localStorage.getItem('--ccnt')
-        setAccepted(action ? action == `1` ? `accepted` : `rejected` : `pending`)                    
+        try {
+            const action = typeof window !== "undefined" && window.localStorage
+                ? window.localStorage.getItem('--ccnt')
+                : null
+            setAccepted(action ? (action == `1` ? `accepted` : `rejected`) : `pending`)
+        } catch {
+            setAccepted(`pending`)
+        }
     }, [])
 
     return <Flex
+        ref={ref}
         cols
         fx={{
-            from: { x: -1000 },
+            from: { x: position === Position.Right ? 1000 : -1000 },
             to: { x: 0 },
             when: accepted == `pending`,
             curve: TRANSITION_CURVES.EaseInOut,
             duration: 0.5,
-            delay: accepted == `accepted` ? 0 : 3
+            delay: accepted === `pending` ? 3 : 0
         }}
         as={`--cookie-consent --${variant ?? Variant.Medium} --${accepted} --${position || Position.Left}`}>
         <Text as={`--title`}>{title || `This site uses cookies`}</Text>
@@ -59,12 +72,12 @@ const CookiesConsent = forwardRef<HTMLDivElement, CookieConsentProps>((props, re
         <Flex aic as={`--footer flex aic`}>
             <Button 
                 variant={variant}
-                onClick={e => handleAction(1)}
+                onClick={() => handleAction(1)}
                 as={`--accept`}>{acceptLabel || `Accept All`}</Button>
             <Button 
                 kind={`outline`}
                 variant={variant}
-                onClick={e => handleAction(0)}
+                onClick={() => handleAction(0)}
                 as={`--reject`}>{rejectLabel || `Cancel`}</Button>
         </Flex>
     </Flex>

@@ -85,59 +85,167 @@ class Builder {
         
     }
 
-    private extractStyles(node: any, prefix = "", depth = 0) {
-        
-        // Prevent stack overflow by limiting recursion depth
-        if (depth > 100) {
+    private extractStyles(
+        node: any,
+        prefix = "",
+        depth = 0,
+        localBindings?: Map<string, any>,
+        visitedIds?: Set<string>
+    ) {
+        if (!node || depth > 60) {
             return;
         }
 
-        // 1. If it's a JsxExpression, we need to dig into the expression inside the { }
-        if (node.asKind(SyntaxKind.JsxExpression)) {
-            const expr = node.getExpression();
-            if (expr) this.extractStyles(expr, prefix, depth + 1);
+        // Unwrap JSX expressions, parentheses, and TypeScript assertions
+        if (
+            node.asKind(SyntaxKind.JsxExpression) ||
+            node.asKind(SyntaxKind.ParenthesizedExpression) ||
+            node.asKind(SyntaxKind.AsExpression) ||
+            node.asKind(SyntaxKind.SatisfiesExpression) ||
+            node.asKind(SyntaxKind.NonNullExpression)
+        ) {
+            const expr = node.getExpression?.();
+            if (expr) this.extractStyles(expr, prefix, depth + 1, localBindings, visitedIds);
             return;
         }
 
-        // 2. Base Case: Strings or Numbers (Leaf nodes)
-        // We add NumericLiteral here to catch the 50 and 60 inside the ternary
+        // Base Case: Strings or Numbers (Leaf nodes)
         if (
             node.asKind(SyntaxKind.StringLiteral) || 
             node.asKind(SyntaxKind.NoSubstitutionTemplateLiteral) ||
             node.asKind(SyntaxKind.NumericLiteral)
         ) {
-            this.stylesToGenerate.add(prefix + node.getLiteralValue().toString());
+            const raw = node.getLiteralValue().toString();
+            const combined = prefix ? `${prefix}${raw}` : raw;
+            if (combined.trim()) {
+                this.stylesToGenerate.add(combined);
+            }
+            return;
         }
 
-        // 3. Template Literals: `w:${...}`
-        else if (node.asKind(SyntaxKind.TemplateExpression)) {
-            const head = node.getHead().getLiteralText(); // e.g., "w:"
-            node.getTemplateSpans()
-                .forEach((span: any) => {
-                this.extractStyles(span.getExpression(), prefix + head, depth + 1);
+        // Local variable reference: const boxAs = "p:12 bg:red"; <Box as={boxAs} />
+        if (node.asKind(SyntaxKind.Identifier) && localBindings) {
+            const name = node.getText();
+            const seen = visitedIds ?? new Set<string>();
+            if (!seen.has(name) && localBindings.has(name)) {
+                const nextSeen = new Set(seen);
+                nextSeen.add(name);
+                this.extractStyles(localBindings.get(name), prefix, depth + 1, localBindings, nextSeen);
+            }
+            return;
+        }
+
+        // Object / map lookup: const variants = { sm: "p:8", lg: "p:16" }; <Box as={variants[size]} />
+        if (node.asKind(SyntaxKind.ElementAccessExpression) && localBindings) {
+            const target = node.getExpression?.();
+            if (target?.asKind(SyntaxKind.Identifier)) {
+                const init = localBindings.get(target.getText());
+                if (init?.asKind(SyntaxKind.ObjectLiteralExpression)) {
+                    init.getProperties().forEach((prop: any) => {
+                        if (prop.asKind(SyntaxKind.PropertyAssignment)) {
+                            this.extractStyles(prop.getInitializer(), prefix, depth + 1, localBindings, visitedIds);
+                        }
+                    });
+                }
+            }
+            return;
+        }
+
+        // Object literal values (when tracing bound objects)
+        if (node.asKind(SyntaxKind.ObjectLiteralExpression)) {
+            node.getProperties().forEach((prop: any) => {
+                if (prop.asKind(SyntaxKind.PropertyAssignment)) {
+                    this.extractStyles(prop.getInitializer(), prefix, depth + 1, localBindings, visitedIds);
+                }
             });
+            return;
         }
 
-        // 4. Ternary: t ? 50 : 60
-        else if (node.asKind(SyntaxKind.ConditionalExpression)) {
-            this.extractStyles(node.getWhenTrue(), prefix, depth + 1);
-            this.extractStyles(node.getWhenFalse(), prefix, depth + 1);
+        // Template Literals: `p:12 w:${wide ? 400 : 200} ${active ? 'bg:red' : 'bg:blue'} r:8`
+        if (node.asKind(SyntaxKind.TemplateExpression)) {
+            const extractChunkAndPendingPrefix = (chunk: string): string => {
+                // If chunk ends with a partial token like "w:" or "bg:" or "-", keep it as prefix for the next expression
+                const match = chunk.match(/^(.*?)([^\s()]*[:\-])$/s);
+                if (match) {
+                    const staticPart = match[1].trim();
+                    if (staticPart) this.stylesToGenerate.add(staticPart);
+                    return match[2];
+                }
+                if (chunk.trim()) {
+                    this.stylesToGenerate.add(chunk.trim());
+                }
+                return "";
+            };
+
+            let pendingPrefix = prefix + extractChunkAndPendingPrefix(node.getHead().getLiteralText());
+
+            node.getTemplateSpans().forEach((span: any) => {
+                this.extractStyles(span.getExpression(), pendingPrefix, depth + 1, localBindings, visitedIds);
+                const literalTail = span.getLiteral().getLiteralText();
+                pendingPrefix = extractChunkAndPendingPrefix(literalTail);
+            });
+            return;
         }
 
-        // 5. Arrays: [`w:100`, `h:100`]
-        else if (node.asKind(SyntaxKind.ArrayLiteralExpression)) {
-            node.getElements().forEach((el: any) => this.extractStyles(el, prefix, depth + 1));
+        // Ternary: t ? 50 : 60
+        if (node.asKind(SyntaxKind.ConditionalExpression)) {
+            this.extractStyles(node.getWhenTrue(), prefix, depth + 1, localBindings, visitedIds);
+            this.extractStyles(node.getWhenFalse(), prefix, depth + 1, localBindings, visitedIds);
+            return;
         }
 
-        // 6. Binary Expressions: 18 * i
-        else if (node.asKind(SyntaxKind.BinaryExpression)) {
-            // We look at both sides. 
-            // Usually, one side is our static value (18) and the other is the variable (i)
-            this.extractStyles(node.getLeft(), prefix, depth + 1);
-            this.extractStyles(node.getRight(), prefix, depth + 1);
+        // Arrays: [`w:100`, `h:100`]
+        if (node.asKind(SyntaxKind.ArrayLiteralExpression)) {
+            node.getElements().forEach((el: any) => this.extractStyles(el, prefix, depth + 1, localBindings, visitedIds));
+            return;
+        }
+
+        // Binary Expressions: cond && "bg:red", a || "p:8", a ?? "p:8", "p:12 " + other
+        if (node.asKind(SyntaxKind.BinaryExpression)) {
+            const op = node.getOperatorToken?.().getKind();
+            if (op === SyntaxKind.AmpersandAmpersandToken) {
+                // Only right-hand side contributes a style token in `cond && "bg:red"`
+                this.extractStyles(node.getRight(), prefix, depth + 1, localBindings, visitedIds);
+            } else {
+                this.extractStyles(node.getLeft(), prefix, depth + 1, localBindings, visitedIds);
+                this.extractStyles(node.getRight(), prefix, depth + 1, localBindings, visitedIds);
+            }
         }
 
     };
+
+    private collectLocalBindings(sourceFile: any): Map<string, any> {
+        const bindings = new Map<string, any>();
+        const decls = sourceFile.getDescendantsOfKind(SyntaxKind.VariableDeclaration);
+        decls.forEach((decl: any) => {
+            const nameNode = decl.getNameNode?.();
+            const init = decl.getInitializer?.();
+            if (nameNode?.asKind(SyntaxKind.Identifier) && init) {
+                bindings.set(nameNode.getText(), init);
+            }
+        });
+        return bindings;
+    }
+
+    public removeFile(filePath: string) {
+        styleGenerator.clearFileCache(filePath);
+        const existing = this.project.getSourceFile(filePath);
+        if (existing) {
+            this.project.removeSourceFile(existing);
+        }
+    }
+
+    public addSafelist(tokens: string[], sourceKey = "__safelist__") {
+        tokens
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .forEach((token) => {
+                const hashes = styleGenerator.parseAndGenerate(token, sourceKey);
+                if (hashes.length > 0) {
+                    this.manifest[token] = hashes.join(" ");
+                }
+            });
+    }
 
     public processFile(filePath: string){
 
@@ -167,6 +275,8 @@ class Builder {
             throw error;
         }
 
+        const localBindings = this.collectLocalBindings(sourceFile);
+
         // Use a broader filter to catch BOTH <Box>...</Box> and <Box />
         const elements = [
             ...sourceFile.getDescendantsOfKind(SyntaxKind.JsxOpeningElement),
@@ -179,21 +289,22 @@ class Builder {
             const initializer = asAttribute?.getInitializer();
 
             if (initializer) {
-                this.extractStyles(initializer);
+                this.extractStyles(initializer, "", 0, localBindings);
             }
 
         })
 
-        // --- Handle css("...") function calls ---
-        // This finds every instance of the css() function being called
+        // --- Handle css("...") and buildClassString("...") function calls ---
         const cssCalls = sourceFile.getDescendantsOfKind(SyntaxKind.CallExpression)
-            .filter(call => call.getExpression().getText() === "css");
+            .filter(call => {
+                const name = call.getExpression().getText();
+                return name === "css" || name === "buildClassString";
+            });
 
         cssCalls.forEach(call => {
             const args = call.getArguments();
             if (args.length > 0) {
-                // We pass the first argument of css() to your existing extraction logic
-                this.extractStyles(args[0]);
+                this.extractStyles(args[0], "", 0, localBindings);
             }
         });
 
@@ -288,17 +399,16 @@ class Builder {
             fs.mkdirSync(dir, { recursive: true });
         }
 
-        // Clean the manifest: only keep entries that exist in the generator's active cache
+        // Clean the manifest: only keep entries whose hashes are still actively referenced by files
+        const activeHashes = styleGenerator.getActiveHashes();
         const activeCache = styleGenerator.getCache();
         const cleanManifest: Record<string, string> = {};
 
         for (const [token, hashes] of Object.entries(this.manifest)) {
-            // A grouped utility can map to multiple atomic hashes. Retain it only
-            // when every generated rule is still available in the active cache.
             const isActive = hashes
                 .split(/\s+/)
                 .filter(Boolean)
-                .every(hash => activeCache.has(hash));
+                .every(hash => activeHashes.has(hash) && activeCache.has(hash));
 
             if (isActive) {
                 cleanManifest[token] = hashes;

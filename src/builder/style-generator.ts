@@ -1,5 +1,4 @@
 import { dynamic, isColor } from "@zuzjs/core";
-import Hashids from "hashids";
 import {
     cssAnimationCurves,
     cssDirect,
@@ -10,7 +9,7 @@ import {
 
 interface UtilityToken {
     prop: string;
-    value: string;
+    value?: string;
     isCustom?: boolean;
     isImportant?: boolean; // !important flag
     pseudo?: string; // e.g., 'hover', 'active'
@@ -20,13 +19,12 @@ interface UtilityToken {
 
 class StyleGenerator {
 
-    private propMap = cssProps;
-    private directMap = cssDirect;
+    private propMap: Record<string, string> = cssProps;
+    private directMap: Record<string, string> = cssDirect;
     private colorProps = new Set(cssPropsWithColor);
     private animationCurves = cssAnimationCurves;
 
     private delimeter = ","; // Value will be passed by this seperator like border:1,ddd,solid
-    private hashids: Hashids;
     private mediaQueries: Record<string, string> = {
         ph: `(max-width: 599px)`,
         sm: `(min-width: 600px) and (max-width: 767px)`,
@@ -34,47 +32,69 @@ class StyleGenerator {
         lg: `(min-width: 992px)`,
         xl: `(min-width: 1200px)`,
     };
-    private __SALT : string = `zuzjs-ui`
     // Key: FilePath, Value: Set of hashes used in that file
     private fileMap: Map<string, Set<string>> = new Map();
     private cache: Map<string, string> = new Map(); // Global atomic cache
     // Stores the hashes we've already created (Key: RuleKey, Value: Hash)
     // RuleKey is "prop-value-pseudo-media"
     private ruleTracker: Map<string, string> = new Map();
+    // Reverse lookup for collision safety (Hash -> RuleKey)
+    private hashToKey: Map<string, string> = new Map();
     private rawRuleMap: Map<string, Set<string>> = new Map();
     private dollorToVarRegexp = /\$([a-zA-Z0-9_-]+)/g
 
-    constructor() {
-        this.hashids = new Hashids(this.__SALT, 5);
-    }
+    constructor() {}
 
     /**
      * Entry point: Converts "w:100 &hover(bg:red)" into class names
      */
     public parseAndGenerate(rawString: string, filePath: string) : string[] {
-        
-        
-        // // 1. SILENT EXIT: If we've already parsed this exact string (e.g., "w:100"), stop.
-        // if (this.processedStrings.has(rawString)) return [];
-        // console.log(`--rawString`, rawString)
+        return this.parseAndGenerateWithRules(rawString, filePath).classes;
+    }
+
+    /**
+     * Parses a utility string and returns both resolved class names and the
+     * generated CSS rules (used by both build-time CLI and runtime/SSR JIT).
+     */
+    public parseAndGenerateWithRules(
+        rawString: string,
+        filePath?: string
+    ): { classes: string[]; rules: Array<{ hash: string; css: string }> } {
         const tokens = this.tokenize(rawString);
-        // console.log(`--tokens`, tokens)
         const classes: string[] = [];
-        
-        if (!this.fileMap.has(filePath)) {
+        const rules: Array<{ hash: string; css: string }> = [];
+
+        if (filePath && !this.fileMap.has(filePath)) {
             this.fileMap.set(filePath, new Set());
         }
 
         for (const token of tokens) {
             const className = this.generateAtomicClass(token);
             classes.push(className);
-            this.fileMap.get(filePath)!.add(className);
+            if (!token.isCustom) {
+                if (filePath) {
+                    this.fileMap.get(filePath)!.add(className);
+                }
+                const css = this.cache.get(className);
+                if (css) {
+                    rules.push({ hash: className, css });
+                }
+            }
         }
 
-        // 3. Mark as processed
-        // this.processedStrings.add(rawString);
+        return { classes, rules };
+    }
 
-        return classes;
+    public getRule(hash: string): string | undefined {
+        return this.cache.get(hash);
+    }
+
+    public getActiveHashes(): Set<string> {
+        const activeHashes = new Set<string>();
+        this.fileMap.forEach((hashes) => {
+            hashes.forEach((h) => activeHashes.add(h));
+        });
+        return activeHashes;
     }
 
     private tokenize(input: string): UtilityToken[] {
@@ -135,7 +155,8 @@ class StyleGenerator {
                         else nextCtx.pseudo = p;
 
                     } else if (raw.startsWith('@')) {
-                        nextCtx.media = raw.replace('@', '');
+                        const mediaName = raw.slice(1);
+                        nextCtx.media = ctx.media ? `${ctx.media} ${mediaName}` : mediaName;
                     } else {
                         nextCtx.selector = ctx.selector ? `${ctx.selector} ${raw}` : raw;
                     }
@@ -189,19 +210,29 @@ class StyleGenerator {
 
         // 1. if it's a standard property (w:100)
         if (trimmedRaw.includes(':')){
-            // const [prop, value] = trimmedRaw.split(':');
             const colonIndex = trimmedRaw.indexOf(':');
             const prop = trimmedRaw.slice(0, colonIndex).trim();
             const value = trimmedRaw.slice(colonIndex + 1).trim();
 
-            // console.log(`[Lexer] Pushing: ${prop} with value: ${value}`);
+            const isKnownOrValidProp =
+                prop in this.propMap ||
+                prop.startsWith('--') ||
+                (/^[a-z][a-zA-Z0-9-]*$/.test(prop) && !value.startsWith('//'));
 
-            tokens.push({
-                prop: prop.trim(),
-                value: value.trim(),
-                isImportant: isImportant,
-                ...ctx
-            });
+            if (isKnownOrValidProp && value.length > 0) {
+                tokens.push({
+                    prop,
+                    value,
+                    isImportant,
+                    ...ctx
+                });
+            } else {
+                tokens.push({
+                    prop: raw.trim(),
+                    isCustom: true,
+                    ...ctx
+                });
+            }
         }
         // 2. if it's a known Direct Shortcut (flex, grid, jcc)
         else if (this.directMap[trimmedRaw]) {
@@ -236,16 +267,20 @@ class StyleGenerator {
         // 1. If it has a value AND is in propMap, it's a Property (e.g., flex:1)
         // 2. If it has NO value AND is in directMap, it's a Shortcut (e.g., flex)
 
+        const applyImportantToDeclarations = (body: string): string => {
+            return body
+                .split(';')
+                .map(part => part.trim())
+                .filter(Boolean)
+                .map(part => (part.includes('!important') ? part : `${part} !important`))
+                .join('; ') + ';';
+        };
+
         if (!value && this.directMap[prop]) {
             cssRuleBody = this.directMap[prop];
-            // Add !important if flag is set
             if (isImportant) {
-                cssRuleBody = (cssRuleBody.endsWith(';') ? cssRuleBody.slice(0, -1) : cssRuleBody) + ' !important;';
-            } 
-            // if ( isImportant ){
-            //     cssRuleBody = ( cssRuleBody.endsWith(`;`) ? cssRuleBody.slice(0, -1) : cssRuleBody ) + ' !important;';
-            // }
-            // console.log(`--ppd`, prop, value)
+                cssRuleBody = applyImportantToDeclarations(cssRuleBody);
+            }
         } 
         else {
             // It's a standard property (w:100, flex:1)
@@ -254,34 +289,19 @@ class StyleGenerator {
                 ? this.resolveComplexTemplate(prop, value || "", cssProp) 
                 : this.processValue(prop, value || "");
             
-            // Add !important if flag is set
-            if (isImportant && !processedValue.includes('!important')) {
-                processedValue = processedValue.endsWith(';') 
-                    ? processedValue.slice(0, -1) + ' !important;'
-                    : processedValue + ' !important';
+            if (cssProp.includes("__")) {
+                cssRuleBody = isImportant
+                    ? applyImportantToDeclarations(processedValue)
+                    : processedValue;
+            } else {
+                if (isImportant && !processedValue.includes('!important')) {
+                    processedValue = `${processedValue} !important`;
+                }
+                cssRuleBody = `${cssProp}: ${processedValue};`;
             }
-            
-            cssRuleBody = cssProp.includes("__") 
-                ? processedValue
-                : `${cssProp}: ${processedValue};`;
         }
-        // if (!value && this.directMap[prop]) {
-        //     const template = this.directMap[prop];
-        //     cssRuleBody = template.includes("__") 
-        //         ? this.resolveComplexTemplate(prop, value || "", template) 
-        //         : template;
-            
-        // } 
-        // else {
-        //     console.log(`--ppp`, prop, value)
-        //     // It's a standard property (w:100, flex:1)
-        //     const cssProp = this.propMap[prop] || prop;
-        //     const processedVal = this.processValue(prop, value || "");
-        //     cssRuleBody = `${cssProp}: ${processedVal};`;
-        // }
 
         // 2. Create a "Universal Key" based on the actual CSS and modifiers
-        // This is the "secret sauce" to deduplication
         const universalKey = `${cssRuleBody}|${pseudo || ''}|${media || ''}|${selector || ''}`;
 
         // 3. Check if we've already generated a hash for this EXACT CSS behavior
@@ -289,15 +309,20 @@ class StyleGenerator {
             return this.ruleTracker.get(universalKey)!;
         }
 
-        // 4. Generate Hash based on the CSS behavior
-        // const hash = `z${universalKey.charAt(0)}${this.hashids.encode(this.stringToPositionalSum(universalKey))}`;
-        const hash = `z${universalKey.charAt(0)}${this.generateHash(universalKey)}`;
+        // 4. Generate collision-checked 32-bit FNV-1a hash based on the CSS behavior
+        const firstAlpha = universalKey.match(/[a-zA-Z]/)?.[0]?.toLowerCase() || 'u';
+        let attempt = 0;
+        let hash = `z${firstAlpha}${this.generateHash(universalKey)}`;
+        while (this.hashToKey.has(hash) && this.hashToKey.get(hash) !== universalKey) {
+            attempt += 1;
+            hash = `z${firstAlpha}${this.generateHash(`${universalKey}#${attempt}`)}`;
+        }
         let base = `.${hash}${pseudo ? `:${pseudo}` : ''}${selector ? ` ${selector}` : ''}`;
         let finalRule = `${base} { ${cssRuleBody} }`;
 
         // Handle Media/Dark stacking
         if (media) {
-            media.split(' ').forEach(q => {
+            media.split(' ').filter(Boolean).forEach(q => {
                 if (q === 'dark') finalRule = `[color-scheme="dark"] ${finalRule}`;
                 else if (this.mediaQueries[q]) {
                     finalRule = `@media ${this.mediaQueries[q]} { ${finalRule} }`;
@@ -306,7 +331,8 @@ class StyleGenerator {
         }
 
         this.cache.set(hash, finalRule);
-        this.ruleTracker.set(universalKey, hash); // Store by the CSS behavior key
+        this.ruleTracker.set(universalKey, hash);
+        this.hashToKey.set(hash, universalKey);
         return hash;
         
     }
@@ -318,7 +344,7 @@ class StyleGenerator {
 
         if (prop === "anim") {
             const [duration, curve, delay] = parts;
-            result = result
+            return result
                 .replace("__VALUE__", this.processValue("transitionDuration", duration || "0s"))
                 .replace("__CURVE__", curve?.startsWith(`$`) ? curve.replace(this.dollorToVarRegexp, 'var(--$1)') : this.animationCurves[curve] || "ease-in-out")
                 .replace("__DELAY__", this.processValue("transitionDelay", delay || "0s"));
@@ -326,16 +352,16 @@ class StyleGenerator {
 
         if (prop === "keyframes" || prop === "play") {
             const [name, duration, curve, iteration] = parts;
-            result = result
+            return result
                 .replace("__NAME__", this.processValue("animationName", name || ""))
                 .replace("__DURATION__", this.processValue("animationDuration", duration || "0s"))
                 .replace("__CURVE__", curve?.startsWith(`$`) ? curve.replace(this.dollorToVarRegexp, 'var(--$1)') : this.animationCurves[curve] || "linear")
-                .replace("__ITERATIONS__", this.processValue("animationIterationCount", iteration || "0s"));
+                .replace("__ITERATIONS__", this.processValue("animationIterationCount", iteration || "1"));
         } 
         
-        else if (prop === "rotate3d") {
+        if (prop === "rotate3d") {
             const [x, y, z, a] = parts;
-            result = result
+            return result
                 .replace("__X__", x || "0")
                 .replace("__Y__", y || "0")
                 .replace("__Z__", z || "0")
@@ -451,7 +477,7 @@ class StyleGenerator {
 
         const sign = intercept >= 0 ? '+' : '-';
         const absIntercept = this.roundClampNumber(Math.abs(intercept));
-        return `calc(${absIntercept}px ${sign} ${slopeText}vw)`;
+        return `calc(${slopeText}vw ${sign} ${absIntercept}px)`;
     }
 
     private roundClampNumber(value: number): string {
@@ -470,7 +496,9 @@ class StyleGenerator {
             .replace(this.dollorToVarRegexp, 'var(--$1)');
     }
 
-    public addUnitsSafely(prop: string, val: string): string {
+    public addUnitsSafely(prop: string, rawVal: string | number): string {
+        const val = rawVal === undefined || rawVal === null ? "" : String(rawVal);
+        if (!val) return "";
 
         // Props whose numeric values must stay unitless (or %, which the author supplies).
         // CSS filter multipliers (brightness/contrast/…) accept number | % — never px.
@@ -643,8 +671,7 @@ class StyleGenerator {
         }
 
         if ( 
-            /^#[0-9A-F]{6}[0-9a-f]{0,2}$/i.test(`#${v}`) ||
-            /^#([0-9A-F]{3}){1,2}$/i.test(`#${v}`)
+            /^#([0-9A-F]{3}|[0-9A-F]{4}|[0-9A-F]{6}|[0-9A-F]{8})$/i.test(`#${v}`)
         ){
             return `#${v}`
         }
@@ -662,19 +689,27 @@ class StyleGenerator {
             val = `linear-${val}`
         }
 
-        //linear-gradient-to-bottom-blue-green
+        // Preserve hyphens inside CSS variables like $primary-500 without consuming delimiter '-' before next $var
+        const varPlaceholders: string[] = [];
+        const safeVal = val.replace(/\$([a-zA-Z0-9_]+(?:-[a-zA-Z0-9_]+)*)/g, (match) => {
+            const idx = varPlaceholders.push(match) - 1;
+            return `__ZVAR${idx}__`;
+        });
+        const restoreVars = (s: string) => s.replace(/__ZVAR(\d+)__/g, (_, i) => varPlaceholders[Number(i)] || "");
+
+        // linear-gradient-to-bottom-blue-green
         const [ 
             _gtype, 
             _xyz,
             _gto, 
             _gdeg,
             ..._colors
-        ] = val.split(`-`)
+        ] = safeVal.split(`-`).map(restoreVars)
 
         let value = val
         const _gdegree = /^[+-]?\d+(\.\d+)?$/.test(_gdeg) ? `${_gdeg}deg` : `to ${_gdeg}`
-        const _gcolors = _colors.reduce((arr: string[], val: string) => {
-            arr.push(this.makeColor(val))
+        const _gcolors = _colors.reduce((arr: string[], col: string) => {
+            arr.push(this.makeColor(col))
             return arr
         }, [] as string[]).join(`, `)
 
@@ -683,7 +718,6 @@ class StyleGenerator {
                 value = `linear-gradient(${_gdegree}, ${_gcolors})`
                 break;
             case `radial`:
-                // value = `radial-gradient(${_gparts[1]})`
                 break;
             default:
                 value = val
@@ -694,19 +728,13 @@ class StyleGenerator {
     }
 
     private generateHash(str: string, length: number = 6): string {
-        let hash = 5381;
+        // 32-bit FNV-1a hash (~4.29 billion space, full 6-7 base36 chars)
+        let hash = 0x811c9dc5;
         for (let i = 0; i < str.length; i++) {
-            // (hash * 33) + charCode
-            hash = ((hash << 5) + hash) + str.charCodeAt(i);
+            hash ^= str.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193);
         }
-        /**
-         * Bitmasking to shorten:
-         * 0xFFFFF (20 bits) gives ~1 million unique combinations (usually 4 chars in base36)
-         * 0xFFFFFF (24 bits) gives ~16 million unique combinations (usually 5 chars in base36)
-         */
-        const maskedHash = (hash >>> 0) & 0xFFFFF; 
-        
-        return maskedHash.toString(36).padStart(length, '0');
+        return (hash >>> 0).toString(36).padStart(length, '0');
     }
 
     public getStyleSheet(): string {

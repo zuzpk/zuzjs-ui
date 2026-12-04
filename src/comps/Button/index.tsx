@@ -1,13 +1,24 @@
-"use client"
+"use client";
 import { removeDuplicateWords } from '@zuzjs/core';
+import { Ref, RefObject, useCallback, useRef } from 'react';
 import { useBase } from '../../hooks';
 import { useTheme } from '../../hooks/useColorScheme';
+import { Variant } from '../../types';
 import Icon from '../Icon';
 import Span from '../Span';
 import Spinner from '../Spinner';
 import { SPINNER } from '../Spinner/types';
 import ToolTip from '../Tooltip';
 import { ButtonProps, ButtonState } from './types';
+
+const assignRef = <T,>(target: Ref<T> | undefined, value: T | null) => {
+    if (!target) return;
+    if (typeof target === "function") {
+        target(value);
+        return;
+    }
+    (target as { current: T | null }).current = value;
+};
 
 /**
  * Button component.
@@ -40,24 +51,41 @@ const Button = ({ ref, ...props} : ButtonProps) => {
         tooltipProps,
         alignment = `center`,
         reverse,
+        type = `button`,
         icon, iconSize, children, withLabel, spinner, state, disabled, ...pops } = props
+
+    const innerRef = useRef<HTMLButtonElement>(null)
     const {
         style,
         className,
         rest
-    } = useBase<"button">(pops)
-    const { variant: themeVariant } = useTheme(true)!
+    } = useBase<"button">(pops, innerRef as RefObject<HTMLElement | null>)
+
+    const { ref: baseRef, ...restProps } = rest
+    const latestRefs = useRef({ ref, baseRef })
+    latestRefs.current = { ref, baseRef }
+
+    const composedRef = useCallback((node: HTMLButtonElement | null) => {
+        innerRef.current = node
+        assignRef(latestRefs.current.ref as Ref<HTMLButtonElement> | undefined, node)
+        assignRef(latestRefs.current.baseRef as Ref<HTMLButtonElement> | undefined, node)
+    }, [])
+
+    const theme = useTheme(true)
+    const resolvedVariant = variant || theme?.variant || Variant.Medium
     
     const _alignment = alignment === `start` ? `--jcs` : alignment === `end` ? `--jce` : `--jcc`
 
     const _button = <button
-        className={removeDuplicateWords(`--button ${tooltip ? `--tooltip-anchor` : ``} --${kind} --${variant || themeVariant} --flex ${reverse ? `--reverse` : ``} --aic ${!reset ? _alignment : ``} ${icon ? `--with-icon` : ``} --no-shrink ${className}`).trim().replace(/\s+/g, ' ')}
+        type={type}
+        aria-busy={state == ButtonState.Loading || undefined}
+        className={removeDuplicateWords(`--button ${tooltip ? `--tooltip-anchor` : ``} --${kind} --${resolvedVariant} --flex ${reverse ? `--reverse` : ``} --aic ${!reset ? _alignment : ``} ${icon ? `--with-icon` : ``} --no-shrink ${className}`).trim().replace(/\s+/g, ' ')}
         style={style}
-        ref={ref}
+        ref={composedRef}
         disabled={state == ButtonState.Loading || props.skeleton?.enabled || disabled}
-        {...rest}>
+        {...restProps}>
         
-        { state == ButtonState.Loading && <Spinner variant={variant || themeVariant} type={spinner || SPINNER.Simple} />}
+        { state == ButtonState.Loading && <Spinner variant={resolvedVariant} type={spinner || SPINNER.Simple} />}
 
         { ( !state || state == ButtonState.Normal ) && <>
             {icon && <Icon

@@ -78,15 +78,16 @@ const Badge : React.FC<BadgeProps> = ({
             ...(labelColor ? { "--badge-current-color": labelColor } : {}),
             ...style
         }}
-        as={`--badge ${reverse ? `--reverse` : ``} ${tooltip ? `--tooltip-anchor` : ``} ${count ? `--as-counter` : ``} --${kind} --${variant} --${type} ${expanded === true ? `--expanded` : ``} rel ${className}`.trim()}>
-        <Box
+        as={`--badge ${reverse ? `--reverse` : ``} ${tooltip ? `--tooltip-anchor` : ``} ${hasCount ? `--as-counter` : ``} --${kind} --${variant} --${type} ${expanded === true ? `--expanded` : ``} rel ${className}`.trim()}
+        {...(rest as BoxProps)}>
+        {loading && <Box
             fx={{
                 transition: TRANSITIONS.FadeIn,
                 curve: TRANSITION_CURVES.Liquid,
                 duration: 0.5,
                 when: loading
             }}
-            as={`abs abc`}><Spinner type={spinner} /></Box>
+            as={`abs abc`}><Spinner type={spinner} /></Box>}
         {icon && <Icon name={icon} variant={variant} />}
         {isDot
             ? <Box as={`--dot`} />

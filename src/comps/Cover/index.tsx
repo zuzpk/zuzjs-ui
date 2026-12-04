@@ -1,4 +1,4 @@
-"use client"
+"use client";
 import { forwardRef } from "react";
 import { useBase } from "../../hooks";
 import { useTheme } from "../../hooks/useColorScheme";
@@ -47,13 +47,17 @@ const Cover = forwardRef<HTMLDivElement, CoverProps >((props, ref) => {
         style,
         rest
     } = useBase(pops)
-    const { spinner: themeSpinner } = useTheme(true)!
+    const theme = useTheme(true)
+    const themeSpinner = theme?.spinner
 
     if ( `when` in props && props.when == false ){
         return null
     }
 
     return <Group
+        ref={ref}
+        role="status"
+        aria-busy="true"
         fx={{
             transition: TRANSITIONS.SlideInBottom,
             curve: TRANSITION_CURVES.Liquid,
@@ -64,7 +68,7 @@ const Cover = forwardRef<HTMLDivElement, CoverProps >((props, ref) => {
         className={`--cover flex aic jcc cols abs fill nope nous ${className}`.trim()}
         style={{
             ...style,
-            backgroundColor: `var(--cover-bg)`
+            backgroundColor: color || `var(--cover-bg)`
         }}
         {...rest as BoxProps}>
         {<Spinner variant={spinnerSize || themeSpinner?.variant || Variant.Small} type={spinner || themeSpinner?.type || SPINNER.Simple} />}

@@ -1,5 +1,7 @@
+"use client";
+
 import { useDelayed } from "@zuzjs/hooks";
-import { createContext, FC, ReactNode, Ref, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createContext, FC, ReactNode, Ref, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Box from "../Box";
 import ContextMenu from "../ContextMenu";
@@ -16,7 +18,6 @@ export const LayersContext = createContext<LayersContextType | null>(null);
 
 const LayersRenderer = ({
     ref,
-    ...props
 } : {
     ref: Ref<LayersController>
 }) => {
@@ -32,20 +33,53 @@ const LayersRenderer = ({
     const id = useRef(0)
     const closeRequestId = useRef(0)
     const pendingConfirmTargets = useRef(new Set<number>())
+    const activeMenuRef = useRef<LayerItem | null>(null)
+    activeMenuRef.current = activeMenu
+    const menuOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const menuCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const layerCloseTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map())
     const nextId = () => ++id.current;
 
-    const closeMenu = () => {
-        setMenuVisible(false); // Trigger exit animation
-        setTimeout(() => setActiveMenu(null), 200); // Actually unmount after FX
-        if ( activeMenu ){
-            (activeMenu.props as ContextMenuProps).onClose?.(activeMenu.id);
+    const closeMenu = useCallback(() => {
+        if (menuOpenTimerRef.current) {
+            clearTimeout(menuOpenTimerRef.current);
+            menuOpenTimerRef.current = null;
         }
-    };
+        if (menuCloseTimerRef.current) {
+            clearTimeout(menuCloseTimerRef.current);
+            menuCloseTimerRef.current = null;
+        }
+        setMenuVisible(false); // Trigger exit animation
+        const currentMenu = activeMenuRef.current;
+        if (currentMenu) {
+            (currentMenu.props as ContextMenuProps).onClose?.(currentMenu.id);
+        }
+        menuCloseTimerRef.current = setTimeout(() => {
+            menuCloseTimerRef.current = null;
+            setActiveMenu(null);
+        }, 200); // Actually unmount after FX
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (menuOpenTimerRef.current) {
+                clearTimeout(menuOpenTimerRef.current);
+                menuOpenTimerRef.current = null;
+            }
+            if (menuCloseTimerRef.current) {
+                clearTimeout(menuCloseTimerRef.current);
+                menuCloseTimerRef.current = null;
+            }
+            layerCloseTimersRef.current.forEach(timer => clearTimeout(timer));
+            layerCloseTimersRef.current.clear();
+            pendingConfirmTargets.current.clear();
+        };
+    }, []);
 
     useImperativeHandle(ref, () => ({
         add(layer: Omit<LayerItem, 'id'>) {
             // Opening a new foreground layer should dismiss any active menu.
-            if (activeMenu && layer.type !== `toast`) {
+            if (activeMenuRef.current && layer.type !== `toast`) {
                 closeMenu();
             }
             const layerId = nextId();
@@ -54,8 +88,17 @@ const LayersRenderer = ({
             return layerId
         },
         openMenu(props) {
+            if (menuCloseTimerRef.current) {
+                clearTimeout(menuCloseTimerRef.current);
+                menuCloseTimerRef.current = null;
+            }
+            if (menuOpenTimerRef.current) {
+                clearTimeout(menuOpenTimerRef.current);
+                menuOpenTimerRef.current = null;
+            }
             setMenuVisible(false);
-            setTimeout(() => {
+            menuOpenTimerRef.current = setTimeout(() => {
+                menuOpenTimerRef.current = null;
                 setActiveMenu({ id: nextId(), type: "menu", props });
                 setMenuVisible(true);
             }, 16);
@@ -86,21 +129,32 @@ const LayersRenderer = ({
                     return prev.map(l => l.id === id ? { ...l, props: { ...l.props, forceClose: true } } : l);
                 }
 
+                pendingConfirmTargets.current.delete(id);
                 return prev.filter(layer => layer.id !== id);
             });
-            if (activeMenu?.id === id) closeMenu();
+            if (activeMenuRef.current?.id === id) closeMenu();
         },
         loading(id: number, mode: boolean) {
-            // setLayers(t => t.filter(layer => layer.id !== id));
             setLayers(prev => prev.map(l => l.id === id ? { ...l, props: { ...l.props, forceLoading: mode } } : l));
-            if (activeMenu?.id === id) closeMenu();
+            if (activeMenuRef.current?.id === id) closeMenu();
         },
         clear(type: LayerType){
-            setLayers(layers.filter(l => l.type != type))
+            if (type === "menu") {
+                closeMenu();
+            }
+            setLayers(prev => {
+                prev.forEach(l => {
+                    if (l.type === type) {
+                        pendingConfirmTargets.current.delete(l.id);
+                    }
+                });
+                return prev.filter(l => l.type !== type);
+            });
         }
-    }))
+    }), [closeMenu])
 
     useEffect(() => {
+        if (typeof document === "undefined") return;
         if (activeMenu && menuVisible) {
             // Use capture phase or timeout to avoid closing instantly on the click that opens it
             const handleGlobal = () => closeMenu();
@@ -109,12 +163,17 @@ const LayersRenderer = ({
         }
     }, [activeMenu, menuVisible, closeMenu]);
 
-    const onClose = (di: number) => {
-        setTimeout(() => {
+    const onClose = useCallback((di: number) => {
+        pendingConfirmTargets.current.delete(di);
+        const existingTimer = layerCloseTimersRef.current.get(di);
+        if (existingTimer) clearTimeout(existingTimer);
+        const timer = setTimeout(() => {
+            layerCloseTimersRef.current.delete(di);
             setLayers(t => t.filter(layer => layer.id !== di))
-            if (activeMenu?.id === di) setActiveMenu(null);
-        }, 250)
-    }
+            if (activeMenuRef.current?.id === di) setActiveMenu(null);
+        }, 250);
+        layerCloseTimersRef.current.set(di, timer);
+    }, []);
 
     const openConfirmClose = (targetId: number, confirmClose: DrawerProps['confirmClose'] | DialogProps['confirmClose'], proceed: () => void) => {
         if (pendingConfirmTargets.current.has(targetId)) return
@@ -160,10 +219,8 @@ const LayersRenderer = ({
 
     const sortedLayers = useMemo(() => [...layers.filter(l => l.type != `toast`)], [layers]); // Newest is at the end
     
-    if ( !mounted ) return null
+    if ( !mounted || typeof document === "undefined" ) return null
 
-    // const dialogs = layers.filter(l => l.type == `dialog`).reverse()
-    // const drawers = layers.filter(l => l.type == `drawer`).reverse()
     const toasts = layers.filter(l => l.type == `toast`).reverse()
     const positions = Object.values(ToastPosition);
             
@@ -175,26 +232,36 @@ const LayersRenderer = ({
             const inBackground = i < sortedLayers.length - 1;
 
             if (layer.type === 'dialog') {
-                const confirmClose = (layer.props as DialogProps).confirmClose
+                const dialogProps = layer.props as DialogProps;
+                const callerOnClose = dialogProps.onClose;
+                const confirmClose = dialogProps.confirmClose;
                 const extraProps = confirmClose
                     ? { onBeforeClose: (proceed: () => void) => openConfirmClose(layer.id, confirmClose, proceed) }
                     : {}
                 return <Dialog 
-                    onClose={onClose}
                     key={`layer-${layer.type}-${layer.id}`} 
                     index={i} 
-                    {...{ id: layer.id, ...layer.props, inBackground, ...extraProps } as DialogProps} />
+                    {...{ id: layer.id, ...dialogProps, inBackground, ...extraProps } as DialogProps}
+                    onClose={(closedId: number) => {
+                        callerOnClose?.(closedId);
+                        onClose(closedId);
+                    }} />
             }
             if (layer.type === 'drawer') {
-                const confirmClose = (layer.props as DrawerProps).confirmClose
+                const drawerProps = layer.props as DrawerProps;
+                const callerOnClose = drawerProps.onClose;
+                const confirmClose = drawerProps.confirmClose;
                 const extraProps = confirmClose
                     ? { onBeforeClose: (proceed: () => void) => openConfirmClose(layer.id, confirmClose, proceed) }
                     : {}
                 return <Drawer
-                    onClose={onClose}
                     key={`layer-${layer.type}-${layer.id}`} 
                     index={i} 
-                    {...{ id: layer.id, ...layer.props, inBackground, ...extraProps } as DrawerProps} />
+                    {...{ id: layer.id, ...drawerProps, inBackground, ...extraProps } as DrawerProps}
+                    onClose={(closedId: number) => {
+                        callerOnClose?.(closedId);
+                        onClose(closedId);
+                    }} />
             }
             if (layer.type === 'colorpicker') {
                 return <Box as={`--zuz-layer-colorpicker`} key={`layer-${layer.type}-${layer.id}`}>
@@ -216,36 +283,33 @@ const LayersRenderer = ({
                 onMouseLeave={() => setHoveredPos(null)}
                 as={`--toast-container fixed --${pos.toLowerCase()} flex cols`}
                 style={{ pointerEvents: 'auto', zIndex: `var(--max-z-index)` }}>
-                    {posToasts.map((layer, i) => (
-                        <Toast
+                    {posToasts.map((layer, i) => {
+                        const toastProps = layer.props as ToastProps;
+                        const callerOnClose = toastProps.onClose;
+                        return <Toast
                             key={layer.id}
                             index={i}
                             total={posToasts.length}
                             isHovered={hoveredPos === pos}
-                            onClose={onClose}
-                            {...{ id: layer.id, ...layer.props } as ToastProps}
+                            {...{ id: layer.id, ...toastProps } as ToastProps}
+                            onClose={(closedId: number) => {
+                                callerOnClose?.(closedId);
+                                onClose(closedId);
+                            }}
                         />
-                    ))}
+                    })}
                 </Box>
             
 
         })}
 
-        {/* {toasts.length > 0 && <Box as={`--zuz-layer-toasts fixed fill nope`} style={{ zIndex: `var(--max-z-index)` }}>
-            {toasts.map((layer, i) => <Toast
-                onClose={onClose}
-                key={`layer-${layer.type}-${layer.id}`} 
-                index={i} 
-                {...{ id: layer.id, ...layer.props } as ToastProps} />)}
-        </Box>} */}
-
         {/* Context Menu / Dropdown Zone */}
         {activeMenu && <Box as={`--zuz-layer-menus fixed fill nope`} style={{ zIndex: `var(--max-z-index)` }}>
             <ContextMenu
                 key={`menu-${activeMenu.id}`}
-                onClose={closeMenu}
                 when={menuVisible}
                 {...(activeMenu.props as ContextMenuProps)}
+                onClose={closeMenu}
             />
         </Box>}
 

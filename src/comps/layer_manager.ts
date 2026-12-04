@@ -6,7 +6,7 @@ class LayerManager {
     private readonly SCROLL_CLASS = "--no-scroll";
 
     private updateScrollLock() {
-        if (typeof window === "undefined") return;
+        if (typeof document === "undefined" || !document.body) return;
         
         if (this.stack.length > 0) {
             document.body.classList.add(this.SCROLL_CLASS);
@@ -20,12 +20,13 @@ class LayerManager {
     }
 
     // Register a component and return a function to unregister it
-    push(closeFn: CloseHandler) {
+    push(closeFn: CloseHandler): () => void {
         // Prevent duplicate registration of the same instance
         if (!this.stack.includes(closeFn)) {
             this.stack.push(closeFn);
             this.updateScrollLock();
         }
+        return () => this.pop(closeFn);
     }
 
     pop(closeFn: CloseHandler) {

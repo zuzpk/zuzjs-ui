@@ -1,3 +1,5 @@
+"use client";
+import { CSSProperties } from "react";
 import { useBase } from "../../hooks";
 import { useTheme } from "../../hooks/useColorScheme";
 import { Variant, type BoxProps } from "../../types";
@@ -32,18 +34,6 @@ const Spinner = (props : SpinnerProps) => {
     } = useBase(pops)
 
     const { spinner: themeSpinner } = useTheme(true)!
-    
-    // const build = () : CSSProperties => {
-
-    //     const _props : CSSProperties = {} 
-    //     // ( type || SPINNER.Simple ) == SPINNER.Simple ? {
-    //     //     animationDuration: `${speed || .6}s`
-    //     // } : {
-    //     //     // ..._animationSetting
-    //     // }
-    //     return _props
-        
-    // }
 
     const child = () => {
         switch( type || themeSpinner?.type || SPINNER.Simple ){
@@ -61,12 +51,14 @@ const Spinner = (props : SpinnerProps) => {
     }
 
     return <Box
+        role="status"
+        aria-label="Loading"
+        {...rest as BoxProps}
         className={`${className} --spinner --${(type || themeSpinner?.type || SPINNER.Simple).toLowerCase()} --${variant || themeSpinner?.variant || Variant.Small}`.trim()}
         style={{
             ...style,
-            // ...build()
-        }}
-        {...rest as BoxProps}>
+            ...(color ? { "--spinner-primary": color } as CSSProperties : {}),
+        }}>
         {child()}
     </Box>
 

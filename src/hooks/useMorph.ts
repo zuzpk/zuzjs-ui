@@ -1,8 +1,9 @@
 "use client"
-import { useState, useLayoutEffect, RefObject } from "react";
+import { useState, RefObject } from "react";
 import { TRANSITION_CURVES } from "../types/enums";
 import { ValueOf } from "../types";
 import useFx from "./useFx";
+import useIsomorphicLayoutEffect from "./useIsomorphicLayoutEffect";
 
 export type MorphOptions = {
     duration?: number;
@@ -26,7 +27,7 @@ const useMorph = (
         targetWidth = 320
     } = options;
 
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         if (active && sourceRef.current) {
             setRect(sourceRef.current.getBoundingClientRect());
             setIsMeasured(true);

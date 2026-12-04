@@ -56,11 +56,11 @@ body{
 }
 
 .--date-picker-chooser {
-    z-index: 9999999999;
+    z-index: var(--max-z-index);
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-primary);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--zuz-shadow);
     
     // Time mode specific styles
     .--time-picker-selector {
@@ -80,16 +80,16 @@ body{
         }
         
         &::-webkit-scrollbar-track {
-            background: var(--surface-dim);
+            background: var(--muted);
             border-radius: 3px;
         }
         
         &::-webkit-scrollbar-thumb {
-            background: var(--border-strong);
+            background: var(--border-primary);
             border-radius: 3px;
             
             &:hover {
-                background: var(--text-dim);
+                background: var(--text-secondary);
             }
         }
     }
@@ -102,15 +102,15 @@ body{
         transition: all 0.15s ease;
         
         &:hover {
-            background: var(--surface-bright);
+            background: var(--surface-hover);
         }
         
         &.--time-select-item-selected {
-            background: var(--brand);
-            color: var(--on-brand);
+            background: var(--primary);
+            color: var(--text-primary-inverted);
             
             &:hover {
-                background: var(--brand-bright);
+                background: var(--primary-hover);
             }
         }
     }

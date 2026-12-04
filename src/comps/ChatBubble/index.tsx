@@ -1,8 +1,10 @@
+"use client";
 import { timeSince } from "@zuzjs/core";
 import React, { memo, Ref, useId, useMemo } from "react";
 import { useBase } from "../../hooks";
 import { BoxProps } from "../../types";
 import Avatar from "../Avatar";
+import Box from "../Box";
 import Flex from "../Flex";
 import Span from "../Span";
 import SVGIcons from "../svgicons";
@@ -10,15 +12,59 @@ import Text from "../Text";
 import { BubbleAttachment, BubbleAttachmentType, BubbleProps, BubbleStatus } from "./types";
 
 const TAttachment : React.FC<BubbleAttachment> = ({
-    id, type, content, name, url, size, preview
+    type, content, name, url, size, preview
 }) => {
 
-    if ( type == BubbleAttachmentType.ReactNode ){
-        return content
+    if ( type === BubbleAttachmentType.ReactNode ){
+        return <>{content}</>
     }
 
-    
+    if ( type === BubbleAttachmentType.Image ){
+        const src = url || preview;
+        if (!src) return null;
+        return <Box className="--bubble-attachment --att-image">
+            <img src={src} alt={name || ""} />
+            {(name || size) && <Flex aic className="--att-meta">
+                {name && <Text>{name}</Text>}
+                {size && <Span>{size}</Span>}
+            </Flex>}
+        </Box>
+    }
 
+    if ( type === BubbleAttachmentType.Video && url ){
+        return <Box className="--bubble-attachment">
+            <video src={url} controls style={{ maxWidth: '100%' }} />
+        </Box>
+    }
+
+    if ( type === BubbleAttachmentType.Audio && url ){
+        return <Box className="--bubble-attachment">
+            <audio src={url} controls />
+        </Box>
+    }
+
+    if ( type === BubbleAttachmentType.Text ){
+        return <Box className="--bubble-attachment">
+            <Text>{name}</Text>
+        </Box>
+    }
+
+    if ( type === BubbleAttachmentType.Link && url ){
+        return <a className="--bubble-attachment" href={url} target="_blank" rel="noopener noreferrer">
+            <Text>{name || url}</Text>
+        </a>
+    }
+
+    if ( url || name ){
+        return <a className="--bubble-attachment" href={url || undefined} target="_blank" rel="noopener noreferrer" download={name}>
+            <Flex aic gap={8}>
+                <Text>{name || url}</Text>
+                {size && <Span>{size}</Span>}
+            </Flex>
+        </a>
+    }
+
+    return null;
 }
 
 const Bubble = memo(({
@@ -35,7 +81,7 @@ const Bubble = memo(({
         side = "me",
         stylePreset = "default",
         status = BubbleStatus.Sent,
-        timeStamp = Date.now(), 
+        timeStamp,
         arrow = true,
         attachments,
         autoFetchLinkPreview = false,
@@ -63,11 +109,11 @@ const Bubble = memo(({
             return <Flex as={`--bubble-attachments`}>
                 { _attachments.map((a, i) => <TAttachment 
                     {...a}
-                    key={`attachment-${i}-${_id}`} />)}
+                    key={`attachment-${a.id ?? i}-${_id}`} />)}
             </Flex>
         }
         return null
-    }, [attachments])
+    }, [media, _attachments, _id])
 
     return <Flex
         gap={8}
@@ -83,7 +129,6 @@ const Bubble = memo(({
         
         <Flex
             cols
-            ref={ref}
             className={[
                 `--bubble --bubble-enter rel`, 
                 media || (attachments && attachments.length > 0) ? `--with-media` : ``, 
@@ -110,7 +155,7 @@ const Bubble = memo(({
 
             {/* Bubble Stats */}
             <Flex aie jce as={`--bubble-stats`}>
-                <Text className={`--bubble-stamp tar`}>{timeSince(timeStamp)}</Text>
+                {timeStamp !== undefined && <Text className={`--bubble-stamp tar`}>{timeSince(timeStamp)}</Text>}
                 {side === "me" && <Span className={`--bubble-status --bs-${status}`}>
                     {status === BubbleStatus.Sending ? SVGIcons.pending
                         : status === BubbleStatus.Sent ? SVGIcons.done 
@@ -122,17 +167,6 @@ const Bubble = memo(({
         </Flex>
 
     </Flex>
-}, (prevProps, nextProps) => {
-    return (
-        prevProps.text === nextProps.text &&
-        prevProps.side === nextProps.side &&
-        prevProps.status === nextProps.status &&
-        prevProps.timeStamp === nextProps.timeStamp &&
-        prevProps.stylePreset === nextProps.stylePreset &&
-        prevProps.media === nextProps.media &&
-        prevProps.attachments === nextProps.attachments &&
-        prevProps.reactions === nextProps.reactions
-    );
 })
 
 Bubble.displayName = `Zuz.Bubble`;

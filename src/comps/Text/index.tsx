@@ -1,9 +1,15 @@
+"use client";
 import { useIntersectionObserver, useScrollPhysics } from '@zuzjs/hooks';
-import { HTMLAttributes, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useBase } from '../../hooks';
+import { CSSProperties, HTMLAttributes, MouseEvent, useCallback, useMemo, useRef, useState } from 'react';
+import { useBase, useIsomorphicLayoutEffect } from '../../hooks';
 import Span from '../Span';
 import { TextProps } from './types';
 import { useScrollView } from '../ScrollView/context';
+
+const sanitizeHtml = (raw: string) =>
+    raw
+        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
 /**
  * Text component.
@@ -32,7 +38,7 @@ const Text = ({
 } : TextProps) => {
 
     const { 
-        kind = 'h1', 
+        kind = 'p', 
         html, children, lines, 
         tfx, 
         delay = 0,
@@ -49,8 +55,21 @@ const Text = ({
         rest
     } = useBase(pops)
 
+    const {
+        onMouseEnter: restOnMouseEnter,
+        onMouseLeave: restOnMouseLeave,
+        ...restAttrs
+    } = rest as HTMLAttributes<HTMLHeadingElement>;
+
     const innerRef = useRef<HTMLHeadingElement>(null);
     const [isHovered, setIsHovered] = useState(false);
+
+    const mergedRef = useCallback((node: HTMLHeadingElement | null) => {
+        innerRef.current = node;
+        if (!ref) return;
+        if (typeof ref === 'function') ref(node as any);
+        else (ref as any).current = node;
+    }, [ref]);
 
     // Use provided scrollContainer, or get from ScrollView context
     const scrollViewContainer = useScrollView()
@@ -59,7 +78,10 @@ const Text = ({
     // Apply scroll physics
     useScrollPhysics(innerRef as any, scrollPhysics, effectiveScrollContainer as any)
 
-    const [ratio] = useIntersectionObserver([innerRef], { threshold: [1] });
+    const shouldObserve = Boolean(tfx && reveal);
+    const observerRefs = useMemo(() => (shouldObserve ? [innerRef] : []), [shouldObserve]);
+    const observerOptions = useMemo(() => ({ threshold: [0.1] }), []);
+    const [ratio = 0] = useIntersectionObserver(observerRefs, observerOptions);
 
     const targetOpacity = useMemo(() => {
         if (style?.opacity !== undefined) return style.opacity;
@@ -74,16 +96,9 @@ const Text = ({
     const shouldAnimate = useMemo(() => {
         if (!tfx) return false;
         if (hover) return isHovered;
-        if (reveal) return ratio === 1;
+        if (reveal) return ratio >= 0.1;
         return true; // Default to always animate if fx is present and no triggers set
     }, [tfx, hover, isHovered, reveal, ratio]);
-
-    // Sync forwarded ref with local ref
-    useEffect(() => {
-        if (!ref) return;
-        if (typeof ref === 'function') ref(innerRef.current as any);
-        else (ref as any).current = innerRef.current;
-    }, [ref]);
 
     const Tag = kind as `h1` | `h2` | `h3` | `h4` | `h5` | `h6` | `p`
 
@@ -100,14 +115,17 @@ const Text = ({
     }, [props.as]);
 
     // Measure after layout settles and keep spans synced if fonts or wrapping change.
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         if (!hasTextClip || !innerRef.current || textContent === null) return;
+        if (typeof window === 'undefined') return;
 
         const parent = innerRef.current;
         let rafId = 0;
         let rafId2 = 0;
+        let cancelled = false;
 
         const syncGradient = () => {
+            if (cancelled) return;
             const parentRect = parent.getBoundingClientRect();
             const bgImage = getComputedStyle(parent).backgroundImage;
             const parentWidth = parentRect.width;
@@ -127,6 +145,7 @@ const Text = ({
         };
 
         const scheduleSync = () => {
+            if (cancelled) return;
             cancelAnimationFrame(rafId);
             cancelAnimationFrame(rafId2);
             rafId = requestAnimationFrame(() => {
@@ -136,25 +155,33 @@ const Text = ({
 
         scheduleSync();
 
-        const resizeObserver = new ResizeObserver(scheduleSync);
-        resizeObserver.observe(parent);
+        const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleSync) : null;
+        resizeObserver?.observe(parent);
 
         if (typeof document !== 'undefined' && 'fonts' in document) {
-            (document as Document & { fonts?: FontFaceSet }).fonts?.ready.then(scheduleSync);
+            (document as Document & { fonts?: FontFaceSet }).fonts?.ready.then(() => {
+                if (!cancelled) scheduleSync();
+            });
         }
 
         window.addEventListener('resize', scheduleSync);
 
         return () => {
+            cancelled = true;
             cancelAnimationFrame(rafId);
             cancelAnimationFrame(rafId2);
-            resizeObserver.disconnect();
+            resizeObserver?.disconnect();
             window.removeEventListener('resize', scheduleSync);
         };
     }, [hasTextClip, textContent, tfx, shouldAnimate]);
 
     const content = useMemo(() => {
-        if (html) return <Span dangerouslySetInnerHTML={{ __html: html }} />;
+        if (html !== undefined && html !== null) {
+            if (typeof html === 'string') {
+                return <Span dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />;
+            }
+            return <Span>{html}</Span>;
+        }
         
         if (tfx && textContent !== null) {
             return textContent.split('').map((char, i) => {
@@ -165,6 +192,7 @@ const Text = ({
                 return (
                     <Span 
                         key={i} 
+                        aria-hidden="true"
                         data-char={char} // Essential for Glitch
                         className={`--fx-char -fx ${shouldAnimate ? `--fx-${tfx}` : ''}`}
                         style={{ 
@@ -175,7 +203,7 @@ const Text = ({
                             display: isSpace ? 'inline' : 'inline-block',
                             whiteSpace: 'pre',
                             opacity: !shouldAnimate && tfx === 'typewriter' ? 0 : undefined,
-                        } as React.CSSProperties}
+                        } as CSSProperties}
                     >
                         {char}
                     </Span>
@@ -184,23 +212,43 @@ const Text = ({
         }
 
         return children;
-    }, [children, html, tfx, textContent, shouldAnimate, delay, stagger, duration, repeat]);
+    }, [children, html, tfx, textContent, shouldAnimate, delay, stagger, duration, repeat, targetOpacity]);
 
-    // console.log(tfx, children, content)
+    const hasLineClamp = lines !== undefined && lines > 0;
+
+    const handleMouseEnter = (e: MouseEvent<HTMLHeadingElement>) => {
+        if (hover) setIsHovered(true);
+        restOnMouseEnter?.(e);
+    };
+
+    const handleMouseLeave = (e: MouseEvent<HTMLHeadingElement>) => {
+        if (hover) setIsHovered(false);
+        restOnMouseLeave?.(e);
+    };
+
+    const computedStyle: CSSProperties | undefined = useMemo(() => {
+        const lineStyle = hasLineClamp ? ({ '--line-count': lines } as CSSProperties) : undefined;
+        if (!tfx) {
+            return lineStyle ? { ...style, ...lineStyle } : style;
+        }
+        return {
+            ...style,
+            ...lineStyle,
+            display: style?.display ?? 'flex',
+            flexWrap: style?.flexWrap ?? 'wrap',
+            opacity: reveal && !shouldAnimate ? 0 : style?.opacity,
+            transition: style?.transition ?? 'opacity 0.4s ease',
+        };
+    }, [style, tfx, reveal, shouldAnimate, hasLineClamp, lines]);
 
     return <Tag
-        ref={innerRef}
-        onMouseEnter={() => hover && setIsHovered(true)}
-        onMouseLeave={() => hover && setIsHovered(false)}
-        style={ tfx ? {
-            ...style,
-            display: tfx ? 'flex' : style?.display,
-            flexWrap: tfx ? 'wrap' : style?.flexWrap,
-            opacity: tfx && !shouldAnimate ? 0 : (tfx ? 1 : style?.opacity),
-            transition: tfx ? 'opacity 0.4s ease' : undefined
-        } : style }
-        className={`${className} ${tfx ? '--text-fx -fx' : ''}`.trim()}
-        {...rest as HTMLAttributes<HTMLHeadingElement>}>
+        ref={mergedRef}
+        aria-label={restAttrs['aria-label'] ?? (tfx && textContent !== null ? textContent : undefined)}
+        {...restAttrs}
+        onMouseEnter={hover || restOnMouseEnter ? handleMouseEnter : undefined}
+        onMouseLeave={hover || restOnMouseLeave ? handleMouseLeave : undefined}
+        style={computedStyle}
+        className={`${className} ${hasLineClamp ? '--line-clamp' : ''} ${tfx ? '--text-fx -fx' : ''}`.trim()}>
         {content}
     </Tag>
 

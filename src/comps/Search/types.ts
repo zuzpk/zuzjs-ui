@@ -18,5 +18,6 @@ export type SearchProps = Omit<InputProps, `onChange` | `onSubmit`> & {
 
 export interface SearchHandler {
     focus: () => void,
+    value: () => string | undefined,
     setValue: (q: string) => void
 }

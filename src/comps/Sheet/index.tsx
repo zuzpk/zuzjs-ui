@@ -1,6 +1,5 @@
-"use client"
-import { uuid } from "@zuzjs/core";
-import { forwardRef, ReactNode, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+"use client";
+import { forwardRef, ReactNode, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { animationTransition } from "../../funs/css";
 import { useBase } from "../../hooks";
 import { ValueOf, ZuzProps } from "../../types";
@@ -54,9 +53,6 @@ export interface SheetHandler {
     hide: () => void,
 }
 
-let _sheetTimeout: ReturnType<typeof setTimeout> | null = null
-let _sheetWobbleTimeout: ReturnType<typeof setTimeout> | null = null
-
 /**
  * Sheet component.
  *
@@ -97,15 +93,84 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
     const [ msg, setMsg ] = useState<string | ReactNode>(message || ``)
     const [ action, setAction ] = useState<SheetActionHandler[] | null>(null)
     const [ sheetType, setSheetType ] = useState<ValueOf<typeof SHEET>>(type || SHEET.Default);
-    const sheetID = useMemo(() => uuid(12), [])
+    const sheetID = useId()
     const [ visible, setVisible ] = useState(false)
     const innerRef = useRef<HTMLDivElement>(null);
     const lastTransform = useRef<string | null>(null)
     const [ loading, setLoading ] = useState(false)
     const [ render, setRender ] = useState(true)
     const _render = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const sheetTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const wobbleStartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const wobbleEndTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const onShowTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-    const renderMessage = msg //useMemo(() => msg, [msg])
+    const renderMessage = msg
+
+    const clearAllTimers = () => {
+        if (sheetTimeoutRef.current) {
+            clearTimeout(sheetTimeoutRef.current)
+            sheetTimeoutRef.current = null
+        }
+        if (wobbleStartTimeoutRef.current) {
+            clearTimeout(wobbleStartTimeoutRef.current)
+            wobbleStartTimeoutRef.current = null
+        }
+        if (wobbleEndTimeoutRef.current) {
+            clearTimeout(wobbleEndTimeoutRef.current)
+            wobbleEndTimeoutRef.current = null
+        }
+        if (onShowTimeoutRef.current) {
+            clearTimeout(onShowTimeoutRef.current)
+            onShowTimeoutRef.current = null
+        }
+        if (_render.current) {
+            clearTimeout(_render.current)
+            _render.current = null
+        }
+    }
+
+    useEffect(() => {
+        return () => {
+            clearAllTimers()
+        }
+    }, [])
+
+    const triggerWobble = (withTransformScale: boolean) => {
+        if (wobbleStartTimeoutRef.current) {
+            clearTimeout(wobbleStartTimeoutRef.current)
+            wobbleStartTimeoutRef.current = null
+        }
+        if (wobbleEndTimeoutRef.current) {
+            clearTimeout(wobbleEndTimeoutRef.current)
+            wobbleEndTimeoutRef.current = null
+        }
+        if (!innerRef.current) return
+
+        if (withTransformScale) {
+            lastTransform.current = innerRef.current.style.transform
+            innerRef.current.style.transform = ``
+        }
+        innerRef.current.classList.remove(`--wobble`)
+
+        wobbleStartTimeoutRef.current = setTimeout(() => {
+            wobbleStartTimeoutRef.current = null
+            if (!innerRef.current) return
+            innerRef.current.classList.add(`--wobble`)
+            if (withTransformScale) {
+                innerRef.current.style.transform = `${lastTransform.current || ``} scale(.9)`.trim()
+            }
+        }, 50)
+
+        wobbleEndTimeoutRef.current = setTimeout(() => {
+            wobbleEndTimeoutRef.current = null
+            if (!innerRef.current) return
+            innerRef.current.classList.remove(`--wobble`)
+            if (withTransformScale) {
+                innerRef.current.style.transform = lastTransform.current || ``
+            }
+        }, 500)
+    }
 
     useImperativeHandle(ref, () => ({
         setLoading(mode: boolean){
@@ -115,68 +180,67 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
             title?: string | ReactNode | null, 
             message?: string | ReactNode | null, 
             action?: SheetActionHandler[],
-            onShow?: () => void ){
+            onDialogShow?: () => void ){
 
-            if ( _sheetTimeout ){
-                clearTimeout(_sheetTimeout);
-                if ( _sheetWobbleTimeout ){
-                    clearTimeout(_sheetWobbleTimeout);
-                }
-                innerRef.current!.classList.remove(`--wobble`)
-                setTimeout(() => innerRef.current!.classList.add(`--wobble`), 50)
-                _sheetWobbleTimeout = setTimeout(() => {
-                    innerRef.current!.classList.remove(`--wobble`)
-                    _sheetWobbleTimeout = null
-                }, 500)
+            if ( sheetTimeoutRef.current ){
+                clearTimeout(sheetTimeoutRef.current);
+                sheetTimeoutRef.current = null;
+                triggerWobble(false);
             }
 
             setSheetType(SHEET.Dialog)
-            if ( message ) setMsg(message);
-            if ( title ) setTitle(title);
-            if ( action ) setAction(action.reduce((ar, b) => {
-                ar.push({
+            if ( message !== undefined && message !== null ) setMsg(message);
+            if ( title !== undefined && title !== null ) setTitle(title);
+            if ( action ) {
+                setAction(action.map((b, idx) => ({
                     ...b,
-                    key: b.key || uuid(12)
-                })
-                return ar
-            }, [] as SheetActionHandler[]));
+                    key: b.key || `${sheetID}-act-${idx}`
+                })));
+            } else {
+                setAction(null);
+            }
             setVisible(true);
 
-            setTimeout(() => onShow ? onShow() : () => {}, 1000)
+            if (onShowTimeoutRef.current) clearTimeout(onShowTimeoutRef.current);
+            if (onDialogShow) {
+                onShowTimeoutRef.current = setTimeout(() => {
+                    onShowTimeoutRef.current = null;
+                    onDialogShow();
+                }, 1000);
+            }
         },
         dialog( 
             title: string | ReactNode, 
             message: string | ReactNode, 
             action?: SheetActionHandler[],
-            // actionRef?: React.RefObject<HTMLElement>,
-            onShow?: () => void ){
+            onDialogShow?: () => void ){
 
-            if ( _sheetTimeout ){
-                clearTimeout(_sheetTimeout);
-                if ( _sheetWobbleTimeout ){
-                    clearTimeout(_sheetWobbleTimeout);
-                }
-                innerRef.current!.classList.remove(`--wobble`)
-                setTimeout(() => innerRef.current!.classList.add(`--wobble`), 50)
-                _sheetWobbleTimeout = setTimeout(() => {
-                    innerRef.current!.classList.remove(`--wobble`)
-                    _sheetWobbleTimeout = null
-                }, 500)
+            if ( sheetTimeoutRef.current ){
+                clearTimeout(sheetTimeoutRef.current);
+                sheetTimeoutRef.current = null;
+                triggerWobble(false);
             }
 
             setSheetType(SHEET.Dialog)
             setMsg(message);
             setTitle(title);
-            if ( action ) setAction(action.reduce((ar, b) => {
-                ar.push({
+            if ( action ) {
+                setAction(action.map((b, idx) => ({
                     ...b,
-                    key: b.key || uuid(12)
-                })
-                return ar
-            }, [] as SheetActionHandler[]));
+                    key: b.key || `${sheetID}-act-${idx}`
+                })));
+            } else {
+                setAction(null);
+            }
             setVisible(true);
 
-            setTimeout(() => onShow ? onShow() : () => {}, 1000)
+            if (onShowTimeoutRef.current) clearTimeout(onShowTimeoutRef.current);
+            if (onDialogShow) {
+                onShowTimeoutRef.current = setTimeout(() => {
+                    onShowTimeoutRef.current = null;
+                    onDialogShow();
+                }, 1000);
+            }
         },
         error( message: string | ReactNode, duration?: number){
             this.show( message, duration, SHEET.Error)  
@@ -189,30 +253,15 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
         },
         show( message: string | ReactNode, duration?: number, type?: ValueOf<typeof SHEET> ){
             
-            if ( _sheetTimeout ){
-                clearTimeout(_sheetTimeout);
-                if ( _sheetWobbleTimeout ){
-                    clearTimeout(_sheetWobbleTimeout);
-                }
-                // if ( lastTransform ) innerRef.current!.style.transform = _lastTransform
-                lastTransform.current = innerRef.current!.style.transform
-                innerRef.current!.style.transform = ``
-                innerRef.current!.classList.remove(`--wobble`)
-                setTimeout(() => {
-                    innerRef.current!.classList.add(`--wobble`)
-                    innerRef.current!.style.transform = `${lastTransform.current} scale(.9)`.trim()
-                }, 50)
-                _sheetWobbleTimeout = setTimeout(() => {
-                    innerRef.current!.classList.remove(`--wobble`)
-                    innerRef.current!.style.transform = lastTransform.current || ``
-                    _sheetWobbleTimeout = null
-                }, 500)
+            if ( sheetTimeoutRef.current ){
+                clearTimeout(sheetTimeoutRef.current);
+                sheetTimeoutRef.current = null;
+                triggerWobble(true);
             }              
             
-            _sheetTimeout = setTimeout(() => {
+            sheetTimeoutRef.current = setTimeout(() => {
                 setVisible(false)
-                _sheetTimeout = null
-                _sheetWobbleTimeout = null
+                sheetTimeoutRef.current = null
             }, (duration || 4) * 1000)
             
             setSheetType(type || SHEET.Default)
@@ -223,10 +272,14 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
 
         },
         hide(){
+            if (sheetTimeoutRef.current) {
+                clearTimeout(sheetTimeoutRef.current);
+                sheetTimeoutRef.current = null;
+            }
             setVisible(false)
             onHide?.()
         }
-    }))
+    }), [sheetID, onShow, onHide])
 
     const buildAnimation = useMemo(() => {
 
@@ -243,10 +296,6 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
                 const { from, to } = animationTransition(transition, 20)
 
                 return{
-                    // from: { ...from, x: `-50%`, y: `-50%` },
-                    // to: { ...to, x: `-50%`, y: `-50%` },
-                    // from: { ...from, x: `-50%` },
-                    // to: { ...to, x: `-50%` },
                     from, to,
                     curve: curve || TRANSITION_CURVES.EaseInOut,
                     ...base
@@ -269,15 +318,27 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
                 ...base
             }
         }
-    }, [visible, sheetType])
+    }, [visible, sheetType, speed, transition, curve])
 
     useEffect(() => {
-        if ( _render.current ) clearTimeout(_render.current)
+        if ( _render.current ) {
+            clearTimeout(_render.current)
+            _render.current = null
+        }
         if ( !visible ){
-            _render.current = setTimeout(() => setRender(false), 1000)
+            _render.current = setTimeout(() => {
+                _render.current = null
+                setRender(false)
+            }, 1000)
         }
         else{
             setRender(true)
+        }
+        return () => {
+            if (_render.current) {
+                clearTimeout(_render.current)
+                _render.current = null
+            }
         }
     }, [visible])
 
@@ -287,10 +348,12 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
             <Overlay when={visible} />
 
             <Box
+                role="dialog"
+                aria-modal="true"
+                {...rest as BoxProps}
                 className={`--sheet --sheet-${sheetType.toLowerCase()} ${visible ? `is-visible` : ``} ${className} fixed`.trim()}
                 style={style}
                 fx={buildAnimation as animationProps}
-                {...rest as BoxProps}
                 ref={innerRef}>
 
                 <Cover when={loading} spinner={spinner} message={loadingMessage} />
@@ -299,7 +362,12 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
                 <Box className={`--head flex aic rel`}>
                     <Box className={`--${title ? `title` : `dot`} flex aic rel`}>{title || ``}</Box>
                     <Button 
-                        onClick={(e) => setVisible(false)}
+                        type="button"
+                        aria-label="Close"
+                        onClick={() => {
+                            setVisible(false)
+                            onHide?.()
+                        }}
                         className={`--closer abs`}>&times;</Button>
                 </Box>
                 {/* Body */}
@@ -308,9 +376,10 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
                 </Box>
                 {/* Footer */}
                 { action && <Box className={`--footer flex aic rel ${actionPosition ? actionPosition == SHEET_ACTION_POSITION.Center ? `jcc` : `` : `jce`}`.trim()}>
-                    {action.map((a: SheetActionHandler, i: number) => <Button 
+                    {action.map((a: SheetActionHandler) => <Button 
+                        type="button"
                         key={`sheet-${sheetID}-action-${a.key}`}  
-                        onClick={(e) => a.handler ? a.handler() : a.onClick ? a.onClick() : console.log(`onClick Handler missing`)}
+                        onClick={() => a.handler ? a.handler() : a.onClick?.()}
                         className={`--action`}>{a.label}</Button>)}
                 </Box> }
 
@@ -320,9 +389,10 @@ const Sheet = forwardRef<SheetHandler, SheetProps>((props, ref) => {
     } 
 
     return <Box
+        role="status"
+        {...rest as BoxProps}
         className={`--sheet --sheet-${sheetType.toLowerCase()} ${className} abs`.trim()}
         style={style}
-        {...rest as BoxProps}
         fx={buildAnimation as animationProps}
         ref={innerRef}>
         {visible ? msg : null}

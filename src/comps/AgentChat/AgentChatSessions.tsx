@@ -1,4 +1,9 @@
-import { Box, Button, Flex, ScrollView, Text } from '../..';
+"use client";
+import Box from '../Box';
+import Button from '../Button';
+import Flex from '../Flex';
+import ScrollView from '../ScrollView';
+import Text from '../Text';
 import type { AgentChatSummary, AgentController } from '@zuzjs/hooks';
 
 export function AgentChatSessions({

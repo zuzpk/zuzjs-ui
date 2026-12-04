@@ -32,19 +32,19 @@ body{
 .--segmented{
 
     background: var(--segmented, var(--muted));
-    border: var(--segmented-border, var(--border-primary));
+    border: var(--segmented-border, 1px solid var(--border-primary));
     overflow: hidden;
     
     @each $size in variables.$sizes {
         &.--#{$size}{
             border-radius: var(--segment-radius-#{$size}, var(--radius-#{$size}));
             padding: var(--segment-padding-#{$size}-x, var(--padding-#{$size}-x));
-            font-size: var(--segment-text-size-#{$size}, var(--text-size-#{$size}));
+            font-size: var(--segment-text-size-#{$size}, var(--text-#{$size}));
             gap: var(--segment-gap-#{$size}, var(--gap-#{$size}, 4px));
             .--segment-item{
                 border-radius: var(--segment-radius-#{$size}, var(--radius-#{$size}));
                 padding: var(--segment-padding-#{$size}, var(--padding-#{$size}));
-                font-size: var(--segment-text-size-#{$size}, var(--text-size-#{$size}));
+                font-size: var(--segment-text-size-#{$size}, var(--text-#{$size}));
                 gap: var(--segment-item-gap-#{$size}, var(--gap-#{$size}, 4px));
             }
             .--segment-tab{
@@ -144,7 +144,7 @@ body{
         }
 
         svg {
-            react{
+            rect{
                 fill: var(--segment-item-color);
             }
             path{
@@ -159,7 +159,7 @@ body{
                 color: var(--segment-item-active-color);   
             }
             svg{
-                react{
+                rect{
                     fill: var(--segment-item-active-color);
                 }
                 path{

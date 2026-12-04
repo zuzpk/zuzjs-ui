@@ -1,3 +1,4 @@
+"use client";
 import { Variant } from "../../types";
 import Flex from "../Flex";
 import ScrollView from "../ScrollView";

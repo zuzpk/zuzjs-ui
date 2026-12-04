@@ -7,7 +7,7 @@ export enum PaginationStyle {
 
 export interface PaginationController {
     setPage: (index: PaginationPage) => void;
-    getPage: (index: number) => void;
+    getPage: (index?: number) => PaginationPage;
     setProgress: (index: number) => void;
     getProgress: () => number;
 }
@@ -23,7 +23,8 @@ export type PaginationProps = Omit<BoxProps, "ref"> & {
     pageRange?: number, //Number of pages to display
     paginationStyle?: PaginationStyle, //Pagination Style
     hash?: number | null, //Hash Length 
-    seperator?: string, //Hash seperator
+    separator?: string, //Hash separator
+    seperator?: string, //Legacy alias for separator
     loading?: boolean,
     breakLabel?: string,
     nextLabel?: string,

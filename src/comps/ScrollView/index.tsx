@@ -1,5 +1,6 @@
+"use client";
 import { useScrollbar } from "@zuzjs/hooks";
-import { forwardRef, UIEvent, useEffect } from "react";
+import { forwardRef, MutableRefObject, UIEvent, useCallback, useEffect } from "react";
 import { useBase } from "../../hooks";
 import Box from "../Box";
 import { ScrollViewProps } from "./types";
@@ -32,7 +33,7 @@ const ScrollView = forwardRef<HTMLDivElement, ScrollViewProps>((props, ref) => {
         direction = 'both',
         onScroll,
         autoScrollToBottom = false,
-        style: _style, ...pops } = props
+        ...pops } = props
     const { 
         rootRef, containerRef, thumbY, thumbX, onScrollY, onScrollX 
     } = useScrollbar(speed || 1, breakpoints, smooth)
@@ -42,8 +43,19 @@ const ScrollView = forwardRef<HTMLDivElement, ScrollViewProps>((props, ref) => {
         rest 
     } = useBase<`div`>(pops)
 
+    const { children, ...rootRest } = rest
+
+    const setComposedRootRef = useCallback((node: HTMLDivElement | null) => {
+        (rootRef as MutableRefObject<HTMLDivElement | null>).current = node
+        if (!ref) return
+        if (typeof ref === "function") {
+            ref(node)
+        } else {
+            (ref as MutableRefObject<HTMLDivElement | null>).current = node
+        }
+    }, [rootRef, ref])
+
     const scrollStyle = {
-        ..._style,
         ...(direction === 'vertical' ? { overflowX: 'hidden' as const } : {}),
         ...(direction === 'horizontal' ? { overflowY: 'hidden' as const } : {}),
     }
@@ -51,11 +63,6 @@ const ScrollView = forwardRef<HTMLDivElement, ScrollViewProps>((props, ref) => {
     useEffect(() => {
         const el = containerRef.current;
         if (!el) return;
-
-        const sync = () => {
-            // Trigger a global reposition event for Selects/Tooltips
-            window.dispatchEvent(new Event('resize')); 
-        };
 
         const forwardScroll = (event: Event) => {
             onScroll?.(event as unknown as UIEvent<HTMLDivElement>);
@@ -80,12 +87,10 @@ const ScrollView = forwardRef<HTMLDivElement, ScrollViewProps>((props, ref) => {
             }
         };
 
-        el.addEventListener('scroll', sync);
-        el.addEventListener('scroll', forwardScroll);
+        el.addEventListener('scroll', forwardScroll, { passive: true });
         el.addEventListener('wheel', handleWheel, { passive: true });
 
         return () => {
-            el.removeEventListener('scroll', sync);
             el.removeEventListener('scroll', forwardScroll);
             el.removeEventListener('wheel', handleWheel);
         };
@@ -116,11 +121,13 @@ const ScrollView = forwardRef<HTMLDivElement, ScrollViewProps>((props, ref) => {
         scrollToBottom();
         
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [autoScrollToBottom, rest.children]);
+    }, [autoScrollToBottom, children]);
 
     return <ScrollViewProvider value={containerRef}>
         <Box 
-            ref={rootRef}
+            {...rootRest as any}
+            ref={setComposedRootRef}
+            style={style}
             className={`${className.trim()} --direction-${direction}`.trim()}
             as={`--scrollview rel`}>
 
@@ -131,9 +138,9 @@ const ScrollView = forwardRef<HTMLDivElement, ScrollViewProps>((props, ref) => {
                 so abs/fixed descendants scroll with content but do NOT inflate
                 scrollWidth/scrollHeight used by the scrollbar.
             */}
-            <Box as={`--scroll-content ${className}`.trim()} ref={containerRef} style={scrollStyle}>
+            <Box as={`--scroll-content`} ref={containerRef} style={scrollStyle}>
                 <Box as={`--scroll-inner rel`}>
-                    {rest.children}
+                    {children}
                 </Box>
             </Box>
 

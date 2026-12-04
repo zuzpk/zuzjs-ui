@@ -1,7 +1,8 @@
 import * as react from 'react';
-import react__default, { Ref, ElementType, ComponentPropsWithoutRef, ReactNode, FC, MouseEvent as MouseEvent$1, RefObject, CSSProperties, UIEvent, FormEventHandler, ReactElement, JSX, ComponentPropsWithRef } from 'react';
+import react__default, { Ref, ElementType, ComponentPropsWithoutRef, ReactNode, FC, MouseEvent as MouseEvent$1, RefObject, CSSProperties, UIEvent, FormEventHandler, ReactElement, JSX, ComponentPropsWithRef, useEffect } from 'react';
 import * as _zuzjs_hooks from '@zuzjs/hooks';
-import { UseDragSpecFactory, UseDropSpecFactory, TimelineLayer, ScrollPhysicsOptions, AgentActivity, AgentPermissionRequest, AgentController, AgentCapabilities, AgentThinkingLevel, AgentMessage, AgentConnectionState, LineChartProps, ScrollBreakpoint, DragType, MediaItem, useMediaPlayer, Command, TimelineOptions, UseTimelineReturn, TimelineEntry } from '@zuzjs/hooks';
+import { UseDragSpecFactory, UseDropSpecFactory, TimelineLayer, ScrollPhysicsOptions, AgentActivity, AgentPermissionRequest, AgentController, AgentCapabilities, AgentThinkingLevel, AgentMessage, AgentConnectionState, LineChartProps, CropShape, ScrollBreakpoint, DragType, MediaItem, useMediaPlayer, Command, TimelineOptions, UseTimelineReturn, TimelineEntry } from '@zuzjs/hooks';
+export { CropShape } from '@zuzjs/hooks';
 import { dynamic as dynamic$1, PubSub } from '@zuzjs/core';
 import { BundledLanguage, BundledTheme } from 'shiki';
 import { CountryCode } from 'libphonenumber-js';
@@ -210,8 +211,374 @@ declare const DRAWER_SIDE: {
     readonly Bottom: "BOTTOM";
 };
 
-declare const cssProps: dynamic;
-declare const cssDirect: dynamic;
+declare const cssProps: {
+    readonly alignContent: "align-content";
+    readonly alignItems: "align-items";
+    readonly alignSelf: "align-self";
+    readonly animation: "animation";
+    readonly animationDelay: "animation-delay";
+    readonly animationDirection: "animation-direction";
+    readonly animationDuration: "animation-duration";
+    readonly animationFillMode: "animation-fill-mode";
+    readonly animationIterationCount: "animation-iteration-count";
+    readonly animationName: "animation-name";
+    readonly animationPlayState: "animation-play-state";
+    readonly animationTimingFunction: "animation-timing-function";
+    readonly background: "background";
+    readonly bg: "background";
+    readonly backgroundColor: "background-color";
+    readonly backgroundImage: "background-image";
+    readonly bgi: "background-image";
+    readonly bgc: "background-color";
+    readonly backgroundOrigin: "background-origin";
+    readonly backgroundPosition: "background-position";
+    readonly backgroundRepeat: "background-repeat";
+    readonly backgroundSize: "background-size";
+    readonly backfaceVisibility: "backface-visibility";
+    readonly backgroundAttachment: "background-attachment";
+    readonly backgroundBlendMode: "background-blend-mode";
+    readonly backgroundClip: "background-clip";
+    readonly "bg-clip": "background-clip";
+    readonly border: "border";
+    readonly borderBottom: "border-bottom";
+    readonly borderBottomColor: "border-bottom-color";
+    readonly borderBottomStyle: "border-bottom-style";
+    readonly borderBottomWidth: "border-bottom-width";
+    readonly borderCollapse: "border-collapse";
+    readonly borderColor: "border-color";
+    readonly borderImage: "border-image";
+    readonly borderImageOutset: "border-image-outset";
+    readonly borderImageRepeat: "border-image-repeat";
+    readonly borderImageSlice: "border-image-slice";
+    readonly borderImageSource: "border-image-source";
+    readonly borderImageWidth: "border-image-width";
+    readonly borderLeft: "border-left";
+    readonly borderLeftColor: "border-left-color";
+    readonly borderLeftStyle: "border-left-style";
+    readonly borderLeftWidth: "border-left-width";
+    readonly borderRight: "border-right";
+    readonly borderRightColor: "border-right-color";
+    readonly borderRightStyle: "border-right-style";
+    readonly borderRightWidth: "border-right-width";
+    readonly borderSpacing: "border-spacing";
+    readonly borderStyle: "border-style";
+    readonly borderTop: "border-top";
+    readonly borderTopColor: "border-top-color";
+    readonly borderTopStyle: "border-top-style";
+    readonly borderTopWidth: "border-top-width";
+    readonly borderWidth: "border-width";
+    readonly borderRadius: "border-radius";
+    readonly r: "border-radius";
+    readonly radius: "border-radius";
+    readonly borderTopLeftRadius: "border-top-left-radius";
+    readonly rtl: "border-top-left-radius";
+    readonly borderTopRightRadius: "border-top-right-radius";
+    readonly rtr: "border-top-right-radius";
+    readonly borderBottomLeftRadius: "border-bottom-left-radius";
+    readonly rbl: "border-bottom-left-radius";
+    readonly borderBottomRightRadius: "border-bottom-right-radius";
+    readonly rbr: "border-bottom-right-radius";
+    readonly bottom: "bottom";
+    readonly boxDecorationBreak: "box-decoration-break";
+    readonly boxShadow: "box-shadow";
+    readonly shadow: "box-shadow";
+    readonly boxSizing: "box-sizing";
+    readonly captionSide: "caption-side";
+    readonly caretColor: "caret-color";
+    readonly "@charset": "@charset";
+    readonly clear: "clear";
+    readonly clip: "clip-path";
+    readonly clipPath: "clip-path";
+    readonly color: "color";
+    readonly c: "color";
+    readonly columnCount: "column-count";
+    readonly columnFill: "column-fill";
+    readonly columnGap: "column-gap";
+    readonly colGap: "column-gap";
+    readonly columnRule: "column-rule";
+    readonly columnRuleColor: "column-rule-color";
+    readonly columnRuleStyle: "column-rule-style";
+    readonly columnRuleWidth: "column-rule-width";
+    readonly columnSpan: "column-span";
+    readonly columnWidth: "column-width";
+    readonly columns: "columns";
+    readonly content: "content";
+    readonly counterIncrement: "counter-increment";
+    readonly counterReset: "counter-reset";
+    readonly cursor: "cursor";
+    readonly direction: "direction";
+    readonly display: "display";
+    readonly emptyCells: "empty-cells";
+    readonly filter: "filter";
+    readonly flex: "flex";
+    readonly flexBasis: "flex-basis";
+    readonly flexDirection: "flex-direction";
+    readonly flexDir: "flex-direction";
+    readonly flexFlow: "flex-flow";
+    readonly flexGrow: "flex-grow";
+    readonly flexShrink: "flex-shrink";
+    readonly shrink: "flex-shrink";
+    readonly flexWrap: "flex-wrap";
+    readonly float: "float";
+    readonly font: "font";
+    readonly fontFamily: "font-family";
+    readonly fontKerning: "font-kerning";
+    readonly s: "font-size";
+    readonly fs: "font-size";
+    readonly fontSize: "font-size";
+    readonly fontSizeAdjust: "font-size-adjust";
+    readonly fontStretch: "font-stretch";
+    readonly fontStyle: "font-style";
+    readonly fontVariant: "font-variant";
+    readonly fontWeight: "font-weight";
+    readonly b: "font-weight";
+    readonly gap: "gap";
+    readonly grid: "grid";
+    readonly gridArea: "grid-area";
+    readonly gridAutoColumns: "grid-auto-columns";
+    readonly gridAutoFlow: "grid-auto-flow";
+    readonly gridAutoRows: "grid-auto-rows";
+    readonly gridColumn: "grid-column";
+    readonly gridColumnEnd: "grid-column-end";
+    readonly gridColumnGap: "grid-column-gap";
+    readonly gridColumnStart: "grid-column-start";
+    readonly gridGap: "grid-gap";
+    readonly gridRow: "grid-row";
+    readonly gridRowEnd: "grid-row-end";
+    readonly gridRowGap: "grid-row-gap";
+    readonly gridRowStart: "grid-row-start";
+    readonly gridTemplate: "grid-template";
+    readonly gridTemplateAreas: "grid-template-areas";
+    readonly "grid-areas": "grid-template-areas";
+    readonly gridTemplateColumns: "grid-template-columns";
+    readonly "grid-cols": "grid-template-columns";
+    readonly gridTemplateRows: "grid-template-rows";
+    readonly "grid-rows": "grid-template-rows";
+    readonly hangingPunctuation: "hanging-punctuation";
+    readonly hyphens: "hyphens";
+    readonly isolation: "isolation";
+    readonly justifyContent: "justify-content";
+    readonly left: "left";
+    readonly letterSpacing: "letter-spacing";
+    readonly spacing: "letter-spacing";
+    readonly lineHeight: "line-height";
+    readonly lh: "line-height";
+    readonly listStyle: "list-style";
+    readonly listStyleImage: "list-style-image";
+    readonly listStylePosition: "list-style-position";
+    readonly listStyleType: "list-style-type";
+    readonly aspectRatio: "aspect-ratio";
+    readonly margin: "margin";
+    readonly m: "margin";
+    readonly marginBottom: "margin-bottom";
+    readonly mb: "margin-bottom";
+    readonly marginLeft: "margin-left";
+    readonly ml: "margin-left";
+    readonly marginRight: "margin-right";
+    readonly mr: "margin-right";
+    readonly marginTop: "margin-top";
+    readonly mt: "margin-top";
+    readonly height: "height";
+    readonly h: "height";
+    readonly minHeight: "min-height";
+    readonly minH: "min-height";
+    readonly maxHeight: "max-height";
+    readonly maxH: "max-height";
+    readonly width: "width";
+    readonly w: "width";
+    readonly minWidth: "min-width";
+    readonly minW: "min-width";
+    readonly maxWidth: "max-width";
+    readonly maxW: "max-width";
+    readonly mixBlendMode: "mix-blend-mode";
+    readonly objectFit: "object-fit";
+    readonly fit: "object-fit";
+    readonly objectPosition: "object-position";
+    readonly opacity: "opacity";
+    readonly order: "order";
+    readonly outline: "outline";
+    readonly outlineColor: "outline-color";
+    readonly outlineOffset: "outline-offset";
+    readonly outlineStyle: "outline-style";
+    readonly outlineWidth: "outline-width";
+    readonly overflow: "overflow";
+    readonly overflowX: "overflow-x";
+    readonly overflowY: "overflow-y";
+    readonly padding: "padding";
+    readonly p: "padding";
+    readonly paddingBottom: "padding-bottom";
+    readonly pb: "padding-bottom";
+    readonly paddingLeft: "padding-left";
+    readonly pl: "padding-left";
+    readonly paddingRight: "padding-right";
+    readonly pr: "padding-right";
+    readonly paddingTop: "padding-top";
+    readonly pt: "padding-top";
+    readonly pageBreakAfter: "page-break-after";
+    readonly pageBreakBefore: "page-break-before";
+    readonly pageBreakInside: "page-break-inside";
+    readonly perspective: "perspective";
+    readonly perspectiveOrigin: "perspective-origin";
+    readonly pointerEvents: "pointer-events";
+    readonly position: "position";
+    readonly quotes: "quotes";
+    readonly resize: "resize";
+    readonly right: "right";
+    readonly scrollBehavior: "scroll-behavior";
+    readonly tabSize: "tab-size";
+    readonly tableLayout: "table-layout";
+    readonly align: "text-align";
+    readonly textAlign: "text-align";
+    readonly textAlignLast: "text-align-last";
+    readonly textDecoration: "text-decoration";
+    readonly td: "text-decoration";
+    readonly textDecorationColor: "text-decoration-color";
+    readonly textDecorationLine: "text-decoration-line";
+    readonly textDecorationStyle: "text-decoration-style";
+    readonly textIndent: "text-indent";
+    readonly textJustify: "text-justify";
+    readonly textOverflow: "text-overflow";
+    readonly textShadow: "text-shadow";
+    readonly textTransform: "text-transform";
+    readonly textStroke: "-webkit-text-stroke";
+    readonly top: "top";
+    readonly transform: "transform";
+    readonly transformOrigin: "transform-origin";
+    readonly origin: "transform-origin";
+    readonly transformStyle: "transform-style";
+    readonly transition: "transition";
+    readonly transitionDelay: "transition-delay";
+    readonly transitionDuration: "transition-duration";
+    readonly transitionProperty: "transition-property";
+    readonly transitionTimingFunction: "transition-timing-function";
+    readonly unicodeBidi: "unicode-bidi";
+    readonly userSelect: "user-select";
+    readonly verticalAlign: "vertical-align";
+    readonly visibility: "visibility";
+    readonly whiteSpace: "white-space";
+    readonly wordBreak: "word-break";
+    readonly wordSpacing: "word-spacing";
+    readonly textWrap: "text-wrap";
+    readonly wordWrap: "word-wrap";
+    readonly writingMode: "writing-mode";
+    readonly zIndex: "z-index";
+    readonly backdropFilter: "backdrop-filter";
+    readonly placeItems: "place-items";
+    readonly placeContent: "place-content";
+    readonly corner: "corner-shape";
+    readonly ph: "padding-left:__VALUE__;padding-right:__VALUE__;";
+    readonly pv: "padding-top:__VALUE__;padding-bottom:__VALUE__;";
+    readonly mh: "margin-left:__VALUE__;margin-right:__VALUE__;";
+    readonly mv: "margin-top:__VALUE__;margin-bottom:__VALUE__;";
+    readonly translate: "translate: __VALUE__;";
+    readonly translateX: "translate: __VALUE__ 0px 0px;";
+    readonly translateY: "translate: 0px __VALUE__ 0px;";
+    readonly translateZ: "translate: 0px 0px __VALUE__;";
+    readonly x: "translate: __VALUE__ 0px 0px;";
+    readonly y: "translate: 0px __VALUE__ 0px;";
+    readonly z: "translate: 0px 0px __VALUE__;";
+    readonly rotate: "rotate: __VALUE__;";
+    readonly rotateX: "rotate: 1 0 0 __VALUE__;";
+    readonly rotateY: "rotate: 0 1 0 __VALUE__;";
+    readonly rotateZ: "rotate: 0 0 1 __VALUE__;";
+    readonly rotate3d: "rotate: __X__ __Y__ __Z__ __A__;";
+    readonly scale: "scale: __VALUE__;";
+    readonly view: "perspective: __VALUE__;";
+    readonly anim: "transition: all __VALUE__ __CURVE__ __DELAY__;";
+    readonly blur: "filter: blur(__VALUE__);";
+    readonly saturate: "filter: saturate(__VALUE__);";
+    readonly brightness: "filter: brightness(__VALUE__);";
+    readonly ratio: "aspect-ratio: __VALUE__;";
+    readonly extend: "@extend __VALUE__;";
+    readonly keyframes: "animation: __NAME__ __DURATION__ __CURVE__ __ITERATIONS__;";
+    readonly play: "animation: __NAME__ __DURATION__ __CURVE__ __ITERATIONS__;";
+};
+declare const cssDirect: {
+    readonly content: "content:'';";
+    readonly bold: "font-weight: bold;";
+    readonly grid: "display:grid;";
+    readonly flex: "display:flex;";
+    readonly "flex-1": "flex:1;";
+    readonly "flex-2": "flex:2;";
+    readonly "flex-3": "flex:3;";
+    readonly wrap: "flex-wrap:wrap;";
+    readonly cols: "flex-direction:column;";
+    readonly "cols-reverse": "flex-direction:column-reverse;";
+    readonly "cols-rev": "flex-direction:column-reverse;";
+    readonly ase: "align-self:flex-end;";
+    readonly ass: "align-self:flex-start;";
+    readonly ais: "align-items:flex-start;";
+    readonly aib: "align-items:baseline;";
+    readonly aic: "align-items:center;";
+    readonly "align-items-center": "align-items:center;";
+    readonly aie: "align-items:flex-end;";
+    readonly jcs: "justify-content:flex-start;";
+    readonly jcc: "justify-content:center;";
+    readonly jce: "justify-content:flex-end;";
+    readonly jcb: "justify-content:space-between;";
+    readonly jca: "justify-content:space-around;";
+    readonly pis: "place-items:start";
+    readonly pie: "place-items:end";
+    readonly pic: "place-items:center";
+    readonly pist: "place-items:stretch";
+    readonly pcs: "place-content:start";
+    readonly pcc: "place-content:center";
+    readonly pce: "place-content:end";
+    readonly pcst: "place-content:stretch";
+    readonly tal: "text-align: left;";
+    readonly tac: "text-align: center;";
+    readonly tar: "text-align: right;";
+    readonly tas: "text-align: justify;";
+    readonly fill: "top: 0px;left: 0px;right: 0px;bottom: 0px;";
+    readonly rel: "position:relative;";
+    readonly abs: "position:absolute;";
+    readonly fixed: "position:fixed;";
+    readonly sticky: "position:sticky;";
+    readonly abc: "top:50%;left:50%;--abc-x:-50%;--abc-y:-50%;translate:calc(var(--abc-x) + var(--fx-x, 0px) + var(--fx-enter-x, 0px)) calc(var(--abc-y) + var(--fx-y, 0px) + var(--fx-enter-y, 0px));";
+    readonly tdn: "text-decoration:none;";
+    readonly tdu: "text-decoration:underline;";
+    readonly nous: "user-select:none;";
+    readonly nope: "pointer-events:none;";
+    readonly "pe-none": "pointer-events:none;";
+    readonly "pe-auto": "pointer-events:auto;";
+    readonly "3d": "transform-style: preserve-3d;";
+    readonly hide: "display: none;";
+    readonly block: "display: block;";
+    readonly inlineblock: "display: inline-block;";
+    readonly "center-h": "left: 50%;--abc-x: -50%;translate: calc(var(--abc-x) + var(--fx-x, 0px) + var(--fx-enter-x, 0px)) calc(var(--fx-y, 0px) + var(--fx-enter-y, 0px));";
+    readonly "center-x": "left: 50%;--abc-x: -50%;translate: calc(var(--abc-x) + var(--fx-x, 0px) + var(--fx-enter-x, 0px)) calc(var(--fx-y, 0px) + var(--fx-enter-y, 0px));";
+    readonly "center-v": "top: 50%;--abc-y: -50%;translate: calc(var(--fx-x, 0px) + var(--fx-enter-x, 0px)) calc(var(--abc-y) + var(--fx-y, 0px) + var(--fx-enter-y, 0px));";
+    readonly "center-y": "top: 50%;--abc-y: -50%;translate: calc(var(--fx-x, 0px) + var(--fx-enter-x, 0px)) calc(var(--abc-y) + var(--fx-y, 0px) + var(--fx-enter-y, 0px));";
+    readonly "no-overflow": "overflow: hidden;";
+    readonly "no-overflow-x": "overflow-x: hidden;";
+    readonly "no-overflow-y": "overflow-y: hidden;";
+    readonly "overflow-x": "overflow-x: auto;";
+    readonly "overflow-y": "overflow-y: auto;";
+    readonly "scroll-x": "overflow-x: auto;";
+    readonly "scroll-y": "overflow-y: auto;";
+    readonly "space-pre": "white-space: pre;";
+    readonly "white-space-pre": "white-space: pre;";
+    readonly "text-wrap": "width: 98%;white-space: nowrap;overflow: hidden;text-overflow: ellipsis;";
+    readonly "text-clip": "color: transparent;background-clip: text;-webkit-background-clip: text;";
+    readonly "word-break": "word-break: break-word;";
+    readonly uppercase: "text-transform: uppercase;";
+    readonly lowercase: "text-transform: lowercase;";
+    readonly capitalize: "text-transform: capitalize;";
+    readonly italic: "font-style: italic;";
+    readonly "ratio-square": "aspect-ratio: 1 / 1;";
+    readonly "ratio-video": "aspect-ratio: 16 / 9;";
+    readonly "ratio-monitor": "aspect-ratio: 21 / 9;";
+    readonly "ratio-photo": "aspect-ratio: 4 / 3;";
+    readonly "ratio-portrait": "aspect-ratio: 3 / 4;";
+    readonly "ratio-tall": "aspect-ratio: 9 / 16;";
+    readonly "backdrop-blur": "backdrop-filter: blur(10px);";
+    readonly "backdrop-blur-sm": "backdrop-filter: blur(4px);";
+    readonly "backdrop-blur-md": "backdrop-filter: blur(8px);";
+    readonly "backdrop-blur-lg": "backdrop-filter: blur(12px);";
+    readonly "backdrop-blur-xl": "backdrop-filter: blur(16px);";
+    readonly "backdrop-blur-xxl": "backdrop-filter: blur(24px);";
+    readonly "backdrop-blur-2xl": "backdrop-filter: blur(24px);";
+};
 
 type DirectKeys = keyof typeof cssDirect;
 type PropKeys = `${Extract<keyof typeof cssProps, string>}:`;
@@ -419,7 +786,7 @@ type Country = {
 
 declare const Countries: Country[];
 
-declare const VERSION = "1.1.44";
+declare const VERSION = "1.1.46";
 
 type AccordionProps = BoxProps & {
     message?: string | ReactNode;
@@ -603,6 +970,29 @@ type AgentChatProps = {
     icons?: AgentIcons;
 };
 
+/** Values shared by an AgentChat and any host-provided chat UI. */
+type AgentChatContextValue = {
+    agent: AgentController;
+    capabilities: AgentCapabilities;
+    composerControls?: AgentComposerControls;
+    brand: AgentChatBrand;
+    renderMarkdown?: (content: string, message: AgentMessage) => ReactNode;
+};
+type AgentChatProviderProps = Omit<AgentChatContextValue, 'brand'> & {
+    children: ReactNode;
+    brand?: AgentChatBrand;
+};
+/**
+ * Shares an agent controller with custom AgentChat-adjacent UI such as a
+ * host-owned sessions sidebar.
+ */
+declare function AgentChatProvider({ agent, capabilities, composerControls, brand, renderMarkdown, children, }: AgentChatProviderProps): react.JSX.Element;
+/**
+ * Returns the raw agent controller and AgentChat configuration from the
+ * nearest AgentChatProvider.
+ */
+declare function useAgentChat(): AgentChatContextValue;
+
 declare const AgentChat: ({ agent, capabilities, composerControls, approval, brand, variant, renderSidebar, renderMarkdown, activityBlocks, activity, tools, connection, renderAboveMessages, onAdd, addButtonTitle, renderComposerHeader, scrollToLatestIcon, scrollToLatestBusyIcon, icons, }: AgentChatProps) => react.JSX.Element;
 
 type AlertProps = BoxProps & {
@@ -735,7 +1125,7 @@ type AutoCompleteDynamicOptions = {
      * transformResponse: (data) => data.results.map(item => item.name)
      * ```
      */
-    transformResponse?: (data: dynamic$1) => string[];
+    transformResponse?: (data: dynamic$1) => (string | dynamic$1)[];
     /**
      * Minimum characters before triggering search
      * @default 1
@@ -747,7 +1137,7 @@ type AutoCompleteDynamicOptions = {
      */
     debounce?: number;
 };
-type AutoCompleteProps = Omit<InputProps, 'onSelect'> & {
+type AutoCompleteProps = Omit<InputProps, 'onSelect' | 'onChange'> & {
     /**
      * Data source for suggestions
      *
@@ -1852,10 +2242,6 @@ type CoverProps = BoxProps & {
  */
 declare const Cover: react.ForwardRefExoticComponent<Omit<CoverProps, "ref"> & react.RefAttributes<HTMLDivElement>>;
 
-declare enum CropShape {
-    Circle = "circle",
-    Square = "square"
-}
 type CropperProps = BoxProps & {
     src: string;
     shape?: CropShape;
@@ -1886,7 +2272,7 @@ interface CropHandler {
  * @param onCrop - Callback function triggered on crop action
  * @param guides - guides prop
  */
-declare const Cropper: react.ForwardRefExoticComponent<Omit<CropperProps, "ref"> & react.RefAttributes<CropHandler>>;
+declare const Cropper: react__default.ForwardRefExoticComponent<Omit<CropperProps, "ref"> & react__default.RefAttributes<CropHandler>>;
 
 type CrumbItem = {
     ID?: string;
@@ -1920,7 +2306,7 @@ type CrumbProps = BoxProps & {
  * @param items - Array of items
  * @param separator - separator prop
  */
-declare const Crumb: react.ForwardRefExoticComponent<Omit<CrumbProps, "ref"> & react.RefAttributes<HTMLOListElement | HTMLUListElement>>;
+declare const Crumb: react__default.ForwardRefExoticComponent<Omit<CrumbProps, "ref"> & react__default.RefAttributes<HTMLUListElement | HTMLOListElement>>;
 
 type DatePickerMode = "date" | "time";
 type DatePickerProps = Omit<InputProps, "defaultValue" | "value"> & {
@@ -2259,6 +2645,7 @@ type DialogProps = ZuzProps & {
     hideOnClickOutside?: boolean;
     onConfirm?: (data?: dynamic$1, validateResult?: ValidationResult) => void;
     onCancel?: () => void;
+    onClose?: (id: number) => void;
     onShow?: () => void;
     onHide?: () => void;
     /** When truthy, close attempts (overlay/ESC/close button) ask before discarding dirty form changes. */
@@ -2308,8 +2695,8 @@ declare const useDialogDirty: () => DialogContextType | null;
  */
 declare const Dialog: {
     ({ ref, ...props }: DialogProps & {
-        index: number;
-        onClose: (id: number) => void;
+        index?: number;
+        onClose?: (id: number) => void;
         ref?: Ref<DialogHandler>;
     }): react.JSX.Element;
     displayName: string;
@@ -2437,9 +2824,10 @@ declare const SVGIcons: {
     pending: react.JSX.Element;
 };
 
+type FabPosition = "bottomright" | "bottomleft" | "topright" | "topleft";
 type FabProps = Omit<ButtonProps, `icon`> & {
-    icon?: string | keyof typeof SVGIcons;
-    position?: ValueOf<typeof Position$1>;
+    icon?: ReactNode | string | keyof typeof SVGIcons;
+    position?: FabPosition | ValueOf<typeof Position$1>;
 };
 
 /**
@@ -2510,9 +2898,9 @@ type FlexProps = BoxProps & {
     asc?: boolean;
     /** Shortcut for align-self: flex-end */
     ase?: boolean;
-    /** Shortcut for align-items: center */
-    ais?: boolean;
     /** Shortcut for align-items: flex-start */
+    ais?: boolean;
+    /** Shortcut for align-items: center */
     aic?: boolean;
     /** Shortcut for align-items: flex-end */
     aie?: boolean;
@@ -2941,6 +3329,26 @@ interface ToastProps {
 }
 
 type LayerType = "dialog" | "drawer" | "toast" | "menu" | "colorpicker";
+type ColorPickerLayerProps = {
+    node: ReactNode;
+};
+type LayerItem = {
+    id: number;
+    type: LayerType;
+    props: DialogProps | DrawerProps | ToastProps | ContextMenuProps | ColorPickerLayerProps;
+};
+interface LayersController {
+    add: (layer: Omit<LayerItem, 'id'>) => number;
+    openMenu: (props: ContextMenuProps) => void;
+    update: (id: number, props: Partial<LayerItem['props']>) => void;
+    remove: (id: number) => void;
+    loading: (id: number, mode: boolean) => void;
+    clear: (type: LayerType) => void;
+}
+interface LayersContextType extends LayersController {
+    depth: number;
+    isSubLayer: boolean;
+}
 
 /**
  * Layers component.
@@ -2971,7 +3379,10 @@ type LightboxProps = BoxProps & {
     renderItem?: (src: string, index: number, activeIndex: number) => ReactNode;
 };
 
-declare const Lightbox: ({ images, startIndex, isOpen, onClose, renderItem, ...pops }: LightboxProps) => react.JSX.Element | null;
+declare const Lightbox: {
+    ({ images, startIndex, isOpen, onClose, renderItem, className, onClick, ...pops }: LightboxProps): react.ReactPortal | null;
+    displayName: string;
+};
 
 type ListItemObject = {
     icon?: ReactNode;
@@ -3020,6 +3431,11 @@ type ListProps = Omit<Props<`ul` | `ol`>, "onSelect"> & {
     /** Layout direction: "cols" (default) or "rows" */
     direction?: "cols" | "rows";
     /** Separator element between items */
+    separator?: ReactNode;
+    /**
+     * Separator element between items
+     * @deprecated Use `separator` instead. Kept for backward compatibility.
+     */
     seperator?: ReactNode;
     /** Render as <ol> instead of <ul> */
     ol?: boolean;
@@ -3128,6 +3544,7 @@ declare const List: react.ForwardRefExoticComponent<Omit<Props<"ol" | "ul">, "on
     variant?: ValueOf<typeof Variant>;
     items: ListItem[];
     direction?: "cols" | "rows";
+    separator?: react.ReactNode;
     seperator?: react.ReactNode;
     ol?: boolean;
     sortable?: boolean;
@@ -3202,6 +3619,7 @@ interface MediaPlayerIcons {
 type MediaPlayerContextType = ReturnType<typeof useMediaPlayer> & {
     icons?: MediaPlayerIcons;
     mode?: "audio" | "video";
+    autoPlay?: boolean;
     defaultTitle?: string;
     defaultCover?: string;
     defaultArtist?: string;
@@ -3235,11 +3653,12 @@ declare const MediaPlayer: (({ ref, icons: customIcons, children, ...props }: Me
     Volume: () => react.JSX.Element;
 };
 
-type NetworkManagerprops = BoxProps & {
+type NetworkManagerProps = BoxProps & {
     variant?: ValueOf<typeof Variant>;
     offlineMessage?: string;
     onlineMessage?: string;
 };
+type NetworkManagerprops = NetworkManagerProps;
 
 /**
  * Network component.
@@ -3258,7 +3677,7 @@ type NetworkManagerprops = BoxProps & {
  * @param nodes - Tree node definitions
  * @param links - Links between nodes
  */
-declare const NetworkManager: react.ForwardRefExoticComponent<Omit<NetworkManagerprops, "ref"> & react.RefAttributes<HTMLDivElement>>;
+declare const NetworkManager: react.ForwardRefExoticComponent<Omit<NetworkManagerProps, "ref"> & react.RefAttributes<HTMLDivElement>>;
 
 type ToothId = 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48;
 /** A tooth can be referenced by id (18), label ("18") or name ("Upper right third molar"). */
@@ -3368,7 +3787,7 @@ declare const TEETH: readonly Tooth[];
  * Resolve an id (18), label ("18") or name ("Upper right third molar") to a
  * tooth id. Returns null when nothing matches.
  */
-declare function resolveToothId(input: unknown): ToothId | null;
+declare function resolveToothId(input: unknown, seen?: Set<object>): ToothId | null;
 declare function getTooth(input: unknown): Tooth | null;
 /**
  * Everything needed to draw a single tooth: outline path, fissures, size,
@@ -3415,7 +3834,7 @@ declare enum PaginationStyle {
 }
 interface PaginationController {
     setPage: (index: PaginationPage) => void;
-    getPage: (index: number) => void;
+    getPage: (index?: number) => PaginationPage;
     setProgress: (index: number) => void;
     getProgress: () => number;
 }
@@ -3432,6 +3851,7 @@ type PaginationProps = Omit<BoxProps, "ref"> & {
     pageRange?: number;
     paginationStyle?: PaginationStyle;
     hash?: number | null;
+    separator?: string;
     seperator?: string;
     loading?: boolean;
     breakLabel?: string;
@@ -3470,6 +3890,7 @@ declare const Pagination: {
 };
 
 type PasswordProps = Omit<InputProps, `type` | `numeric`> & {
+    strengthMeter?: boolean;
     strenthMeter?: boolean;
 };
 /**
@@ -3641,6 +4062,7 @@ type SearchProps = Omit<InputProps, `onChange` | `onSubmit`> & {
 };
 interface SearchHandler {
     focus: () => void;
+    value: () => string | undefined;
     setValue: (q: string) => void;
 }
 
@@ -3760,6 +4182,7 @@ interface OptionItemProps {
     updateValue: (o: Option) => void;
     o: Option;
     selected?: boolean;
+    active?: boolean;
     checkIcon?: string | ReactNode;
     depth?: number;
     hasSubOptions?: boolean;
@@ -3978,7 +4401,7 @@ declare const Select: SelectComponent;
 
 interface SliderController {
 }
-type SliderProps = Omit<BoxProps, `ref`> & {
+type SliderProps = Omit<BoxProps, `ref` | `onChange`> & {
     ref?: Ref<SliderController>;
     type?: ValueOf<typeof SLIDER>;
     value?: number;
@@ -4131,6 +4554,9 @@ type StackProps = BoxProps & {
 
 declare const Stack: ({ ref, ...props }: StackProps) => react__default.JSX.Element;
 
+type SwitchProps = Omit<CheckBoxProps, "type"> & {
+    ref?: Ref<CheckboxHandler>;
+};
 /**
  * Switch component.
  *
@@ -4151,9 +4577,7 @@ declare const Stack: ({ ref, ...props }: StackProps) => react__default.JSX.Eleme
  * @param variant - Visual variant or style
  */
 declare const Switch: {
-    ({ ref, ...props }: CheckBoxProps & {
-        ref?: Ref<CheckboxHandler>;
-    }): react.JSX.Element;
+    ({ ref, ...props }: SwitchProps): react.JSX.Element;
     displayName: string;
 };
 
@@ -4206,6 +4630,7 @@ type Row<T> = {
     selectable?: boolean;
     selected?: boolean;
     sortBy?: string | null;
+    sortDir?: number;
     onSelect?: RowSelectCallback<T>;
     onSort?: TableSortCallback;
     onRowClick?: (e: React.MouseEvent<HTMLDivElement, MouseEvent>, row: T) => void;
@@ -4354,7 +4779,10 @@ type TableOfContentsProps = BoxProps & {
  * @param items - Array of items
  * @param onSelect - Callback function triggered on selection
  */
-declare const TableOfContents: ({ ref, ...props }: TableOfContentsProps) => react.JSX.Element;
+declare const TableOfContents: {
+    ({ ref, ...props }: TableOfContentsProps): react.JSX.Element;
+    displayName: string;
+};
 
 interface TabBodyProps {
     isActive: boolean;
@@ -4517,6 +4945,7 @@ interface TerminalProps {
     prompt?: string;
     className?: string;
     variant?: ValueOf<typeof Variant>;
+    autoFocus?: boolean;
 }
 type TerminalCommandFn = (args: string[]) => string | Promise<string>;
 type TerminalCommands = Record<string, TerminalCommandFn>;
@@ -4540,9 +4969,12 @@ type TerminalCommands = Record<string, TerminalCommandFn>;
  * @param onCommand - Callback function triggered on command execution
  * @param prompt - prompt prop
  */
-declare const Terminal: ({ ref, commands, onCommand, welcomeMessage, prompt, variant, ...props }: TerminalProps & {
-    ref?: Ref<TerminalHandler>;
-}) => react.JSX.Element;
+declare const Terminal: {
+    ({ ref, commands, onCommand, welcomeMessage, prompt, variant, autoFocus, ...props }: TerminalProps & {
+        ref?: Ref<TerminalHandler>;
+    }): react.JSX.Element;
+    displayName: string;
+};
 
 type TextFxVariant = 'bounce' | 'wave' | 'slide' | 'fade' | 'glitch' | `glitch-v2` | 'typewriter' | `fog` | `pop` | `reveal` | `shuffle`;
 type TextKind = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'p';
@@ -4655,16 +5087,14 @@ interface TextWheelHandler {
  * @example
  * // Basic usage
  * ```tsx
- * <TextWheel items={["Option 1", "Option 2", "Option 3"]} onChange={(selected) => console.log(selected)} />
+ * <TextWheel value={1234} />
  * ```
  *
  * @example
  * // Advanced usage with additional props
  * ```tsx
- * <TextWheel items={[{ label: "Red", value: "red" }, { label: "Blue", value: "blue" }]} onChange={(val) => console.log(val)} />
+ * <TextWheel value="99.95" direction="up" charDelay={(i) => i * 0.05} />
  * ```
- * @param items - Array of items
- * @param onChange - Callback function triggered when value changes
  */
 declare const TextWheel: react__default.ForwardRefExoticComponent<Omit<TextWheelProps, "ref"> & react__default.RefAttributes<TextWheelHandler>>;
 
@@ -4704,6 +5134,7 @@ interface TimelineContextValue extends UseTimelineReturn<string> {
     unregisterLayer: (id: string) => void;
 }
 
+declare const TimelineContext: react.Context<TimelineContextValue | null>;
 /**
  * Wrap a page or section. Engine config only — individual components declare their
  * own layers via the `timeline` prop, which `useBase` registers automatically.
@@ -4770,7 +5201,10 @@ interface TokenProps {
     onRemove?: (token: TokenProps) => void;
 }
 
-declare const Token: (props: TokenProps) => react.JSX.Element;
+declare const Token: {
+    (props: TokenProps): react.JSX.Element;
+    displayName: string;
+};
 
 /**
  * Tooltip component.
@@ -4778,18 +5212,14 @@ declare const Token: (props: TokenProps) => react.JSX.Element;
  * @example
  * // Basic usage
  * ```tsx
- * <Tooltip content="Helpful text">Hover me</Tooltip>
+ * <Tooltip title="Helpful text">Hover me</Tooltip>
  * ```
  *
  * @example
  * // Advanced usage with additional props
  * ```tsx
- * <Tooltip content="Full description here" position="top" delay={200} variant="dark">Information icon</Tooltip>
+ * <Tooltip title="Full description here" position="top" variant="sm">Information icon</Tooltip>
  * ```
- * @param content - Content text or element
- * @param position - position prop
- * @param delay - delay prop
- * @param variant - Visual variant or style
  */
 declare const ToolTip: {
     ({ ref, ...props }: ToolTipProps & {
@@ -4816,7 +5246,7 @@ type TreeViewProps = Omit<BoxProps, `tag`> & {
     selected?: string;
 };
 interface TreeViewHandler {
-    getSelected?: () => String;
+    getSelected?: () => string;
 }
 interface TreeNode {
     tag: string;
@@ -4827,15 +5257,16 @@ interface TreeNode {
     expanded?: boolean;
     isHead?: boolean;
 }
-type TreeItemProps = BoxProps & {
+type TreeItemProps = Omit<BoxProps, "onSelect"> & {
     treeTag: string;
     meta: TreeNode;
     nodes: TreeNode[];
     expanded: boolean;
     roots: string[];
     onSelect: (tag: string) => void;
-    selected?: String;
+    selected?: string;
     icons?: TreeNodeIcons;
+    visited?: Set<string>;
 };
 interface TreeItemHandler {
     onSelect?: (v: TreeNode) => void;
@@ -4877,7 +5308,7 @@ interface ThemeConfig {
      */
     dialog?: Omit<DialogProps, `id` | `title` | `message` | `action` | `onShow` | `onHide`>;
     /**
-     * Dialog Default Settings
+     * Drawer Default Settings
      */
     drawer?: Omit<DrawerProps, `as` | `children` | `onClose`>;
     /**
@@ -4916,6 +5347,42 @@ type ThemeProviderProps = {
 } & ThemeConfig;
 declare const useTheme: (ignoreContext?: boolean) => ThemeContextProps | undefined;
 declare const ThemeProvider: ({ children, storageKey, forceTheme, zuzMap, ...conf }: ThemeProviderProps) => react.JSX.Element;
+
+interface ZuzJITConfig {
+    /** Enable runtime & SSR JIT CSS generation for dynamic `as` tokens not present in `zuzMap`. Default: `true`. */
+    enabled?: boolean;
+    /** DOM `<style>` element id used for client injection and SSR hydration. Default: `"zuz-jit-styles"`. */
+    styleId?: string;
+}
+/**
+ * Configure the Zuz JIT runtime/SSR CSS engine.
+ */
+declare const configureZuzJIT: (options: ZuzJITConfig) => void;
+declare const isZuzJITEnabled: () => boolean;
+/**
+ * Resolves a dynamic utility token (e.g. `w:240`, `bg:#ff00aa`, `&hover(c:white)`, `@md(p:20)`)
+ * into deterministic atomic class names and injects the corresponding CSS rules on client or collects them on SSR.
+ * Custom class names (e.g. `--card`, `my-class`) are passed through untouched without emitting CSS.
+ */
+declare const resolveDynamicToken: (token: string) => string;
+/**
+ * Returns all JIT CSS rules generated during SSR without clearing the buffer.
+ */
+declare const getServerStyles: () => string;
+/**
+ * Returns all pending JIT CSS rules generated during SSR and clears the buffer.
+ * Ideal for Next.js App Router `useServerInsertedHTML`.
+ */
+declare const flushServerStyles: () => string;
+/**
+ * Returns a complete `<style id="zuz-jit-styles" data-zuz-jit="true">...</style>` tag
+ * for SSR frameworks (Express, Vite SSR, Pages Router `_document`).
+ */
+declare const getServerStyleTag: (flush?: boolean) => string;
+/**
+ * Clears JIT caches and server rule buffer (primarily for testing).
+ */
+declare const resetZuzJIT: () => void;
 
 interface ScrollSceneConfig {
     start: number;
@@ -4979,7 +5446,7 @@ interface ScrollScenesModel {
 }
 declare const buildScrollScenesModel: (config: ScrollScenesConfig) => ScrollScenesModel;
 
-declare const PACKAGE_NAME: string;
+declare const PACKAGE_NAME = "@zuzjs/ui";
 declare const cleanProps: <T extends dynamic>(props: T, withProps?: string[]) => T;
 declare const splitAtoms: (input: string) => string[];
 
@@ -4987,6 +5454,8 @@ declare const setZuzMap: (map: Record<string, string>) => void;
 declare const getZuzMap: () => Record<string, string>;
 /**
  * Converts Zuz utility strings or arrays into hashed class names.
+ * Uses static `zuzMap` entries when available and seamlessly falls back
+ * to the runtime/SSR JIT CSS engine for dynamic values (e.g. `w:${width}`).
  */
 declare const buildClassString: (input: ZuzStyleString | ZuzStyleString[]) => string;
 /**
@@ -5001,7 +5470,7 @@ declare const animationTransition: (transition: ValueOf<typeof TRANSITIONS>, sta
 };
 declare const getAnimationTransition: (transition: ValueOf<typeof TRANSITIONS>, to?: boolean, from?: boolean) => dynamic;
 
-declare const useBase: <T extends keyof JSX.IntrinsicElements>(props: Props<T>, ref?: RefObject<HTMLElement>) => {
+declare const useBase: <T extends keyof JSX.IntrinsicElements>(props: Props<T>, ref?: RefObject<HTMLElement | null>) => {
     style: CSSProperties;
     className: string;
     rest: ComponentPropsWithRef<T>;
@@ -5032,7 +5501,7 @@ declare const useContextMenu: () => {
         width?: number | string;
         onClose?: (id: number) => void;
     }) => void;
-    hide: (type: LayerType) => void;
+    hide: () => void;
 };
 
 declare const useDialog: () => {
@@ -5057,14 +5526,20 @@ declare const useDrawer: () => {
 };
 
 declare const useFx: (fx?: animationProps & {
-    /** Offset when transition is activce */
+    /** Offset when transition is active */
     offset?: number;
     /** Offset when transition is inactive */
     margin?: number;
     watch?: string[];
-}, ref?: RefObject<HTMLElement>) => {
+}, ref?: RefObject<HTMLElement | null>) => {
     style: any;
 };
+
+/**
+ * SSR-safe `useLayoutEffect` that falls back to `useEffect` on the server
+ * to avoid React hydration/SSR warnings.
+ */
+declare const useIsomorphicLayoutEffect: typeof useEffect;
 
 type MorphOptions = {
     duration?: number;
@@ -5085,10 +5560,11 @@ interface PositionOptions {
     offset?: number;
     direction?: ValueOf<typeof POSITION>;
     container?: HTMLElement | null;
-    triggerRef?: React.RefObject<HTMLElement>;
+    triggerRef?: React.RefObject<HTMLElement | null>;
 }
-declare const usePosition: (ref: React.RefObject<HTMLElement>, // The element to be positioned
-options?: PositionOptions) => {
+declare const usePosition: (ref: React.RefObject<HTMLElement | null>, options?: PositionOptions) => {
+    position: "fixed" | "absolute" | null;
+    /** @deprecated Typo alias kept for backward compatibility; use `position`. */
     postion: "fixed" | "absolute" | null;
     reposition: () => void;
 };
@@ -5293,4 +5769,5 @@ type UseCalendarReturn = {
  */
 declare const useCalendar: (props?: UseCalendarProps) => UseCalendarReturn;
 
-export { ALERT, APPOINTMENT_STATUSES, AVATAR, Accordion, type AccordionHandler, type AccordionProps, ActionBar, type ActionBarHandler, type ActionBarItem, type ActionBarProps, type AgentActivityBlock, type AgentActivityOptions, type AgentApprovalOptions, AgentChat, type AgentChatBrand, type AgentChatProps, type AgentComposerControls, type AgentComposerModel, type AgentToolInvocation, Alert, type AlertHandler, type AlertProps, type AnimationTransition, type Appearance, type AppointmentStatus, AutoComplete, type AutoCompleteDynamicOptions, type AutoCompleteProps, Avatar, type AvatarHandler, type AvatarProps, Badge, type BadgeProps, Box, type BoxProps, type BubbleAttachment, BubbleAttachmentType, BubbleMediaType, type BubbleProps, BubbleStatus, type BubbleStylePreset, Button, type ButtonHandler, type ButtonProps, ButtonState, CHART, CHECKBOX, COLORTHEME, Calendar, type CalendarAppointment, type CalendarAppointmentOverlap, type CalendarAppointmentRenderProps, type CalendarChangeSource, type CalendarDisabledDateInput, type CalendarDisabledTimeRange, type CalendarDragMode, type CalendarNavUnit, type CalendarProps, type CalendarQuickOptionInput, type CalendarQuickOptionLabel, type CalendarRangeValue, type CalendarTimeRange, type CalendarTimeSlot, type CalendarViewMode, type CalendarWeekStartDay, Carousel, type CarouselEffect, type CarouselProps, Chart, type ChartProps, Bubble as ChatBubble, type ChatDateLabelFormatter, type ChatDateLabels, ChatList, type ChatListProps, type ChatMessage, CheckBox, type CheckBoxProps, type CheckboxHandler, CodeBlock, type CodeBlockProps, type CodeLanguage, ColorPicker, type ColorPickerProps, ColorScheme$1 as ColorScheme, type ColorValue, type Column, type ContextItem, type ContextItemConfig, ContextMenu, type ContextMenuArrowAlign, type ContextMenuArrowSide, type ContextMenuHandler, type ContextMenuProps, type CookieConsentProps, CookiesConsent, Countries, type Country, Cover, type CoverProps, type CropHandler, CropShape, Cropper, type CropperProps, Crumb, type CrumbItem, type CrumbProps, DATATYPE, DIALOG, DIALOG_ACTION_POSITION, DRAWER_SIDE, DatePicker, DependencyTree, type DependencyTreeNode, type DependencyTreeProps, type DependencyTreeRenderContext, type DependencyTreeRenderNode, Dialog, type DialogActionHandler, type DialogConfirmClose, type DialogConfirmOptions, DialogContext, type DialogContextType, type DialogController, type DialogHandler, type DialogProps, Drawer, type DrawerConfirmClose, type DrawerConfirmOptions, DrawerContext, type DrawerContextType, type DrawerController, type DrawerHandler, type DrawerProps, FILTER, FORMVALIDATION, FORMVALIDATION_STYLE, Fab, type FabProps, Fieldset, type FieldsetProps, type FilterProps, Filters, Flex, type FlexProps, Form, type FormDataResult, type FormHandler, type FormInputs, type FormProps, type FormValidation, Grid, type GridBreakpoints, type GridProps, Group, type GroupProps, Icon, type IconProps, Image, type ImageProps, Input, type InputMaskOptions, type InputProps, type KeyCombination, type KeyboardKey, type KeyboardKeyProps, KeyBoardKeys as KeyboardKeys, KeysLabelMap, KeysMap, Label, type LabelProps, type LargeCalendarProps, type LayerHandler, LayersProvider, Lightbox, type LightboxProps, List, type ListHandler, type ListItem, type ListItemMeta, type ListItemObject, type ListProps, type ListRender, type ListRenderContext, type LoopMode, MagneticGrid, type MagneticGridProps, MediaPlayer, type MediaPlayerContextType, type MediaPlayerController, type MediaPlayerIcons, type MediaPlayerProps, type MenuItemProps, type MorphOptions, type NetworkManagerprops, NetworkManager as NetworkStatus, ORIGIN, Odontogram, type OdontogramProps, type OdontogramTheme, type Option, type OptionItemProps, OriginType, Overlay, type OverlayProps, P, PACKAGE_NAME, PLACEMENTS, POSITION, PROGRESS, Pagination, type PaginationCallback, type PaginationController, type PaginationPage, type PaginationPageItem, type PaginationProps, PaginationStyle, Password, type PasswordProps, PhoneInput, type PhoneInputProps, type PhoneInputValue, PinInput, type PinInputProps, type Placement, Position$1 as Position, ProgressBar, type ProgressBarProps, type ProgressHandler, type Props, type QuickOption, RADIO, Radio, type RadioHandler, type RadioProps, type Row, type RowSelectCallback, SHEET, SHEET_ACTION_POSITION, SKELETON, SLIDER, SORT, SPINNER, type ScrollEntryConfig, type ScrollSceneConfig, type ScrollScenesConfig, type ScrollScenesModel, type ScrollTrackConfig, type ScrollTrackKeyframe, ScrollView, type ScrollViewDirection, type ScrollViewProps, Search, type SearchHandler, type SearchProps, type Segment, type SegmentController, type SegmentItemProps, type SegmentProps, Select, type SelectEditableChange, type SelectEditableProps, type SelectHandler, type SelectInternalProps, type SelectMultipleChange, type SelectMultipleProps, type SelectPrimitive, type SelectProps, type SelectSingleChange, type SelectSingleProps, type SelectSingleValue, Segmented as SelectTabs, type SelectTokenizerProps, type SelectValue, Sheet, type SheetHandler, type SheetProps, type Skeleton, Slider, type SliderController, type SliderProps, type ToastAction as SnackAction, type SnackController, ToastPosition as SnackPosition, ToastStyle as SnackStyle, ToastType as SnackType, Span, type SpanProps, Spinner, type SpinnerProps, Stack, type StackProps, Status, type Step, Steps, type StepsProps, Switch, type CheckboxHandler as SwitchHandler, TEETH, TOOTH_SHAPES, TRANSITIONS, TRANSITION_CURVES, type Tab, type TabBodyProps, type TabProps, TabView, type TabViewHandler, type TabViewProps, ForwardedTable as Table, type TableController, type TableOfContentItem, TableOfContents, type TableOfContentsProps, type TableProps, type TableSortCallback, Terminal, type TerminalCommandFn, type TerminalCommands, type TerminalHandler, type TerminalLine, type TerminalProps, Text, type TextAreaProps, TextWheel, type TextWheelHandler, type TextWheelProps, TextArea as Textarea, ThemeProvider, TimePicker, type TimePickerInputValue, type TimePickerProps, type TimePickerValue, TimelineProvider, type TimelineProviderProps, type ToastAction, ToastDefaultTitle, ToastPosition, type ToastProps, Toast as ToastProvider, ToastStyle, ToastType, Token, type TokenProps, ToolTip, type ToolTipController, type ToolTipProps, type ToolTipTransition, type Tooth, ToothIcon, type ToothId, type TreeItemHandler, type TreeItemProps, type TreeNode, type TreeNodeIcons, TreeView, type TreeViewHandler, type TreeViewProps, type UseCalendarProps, type UseCalendarReturn, type UseScrollScenesReturn, type ValidationResult, type ValidationSchema, type Value, type ValueOf, Variant, type VirtualScrollOptions, type WithFormValidation, type ZuzCommonValues, type ZuzProps, type ZuzStyleString, type ZuzTimelineProp, VERSION as __ZUZJS_UI_VERSION, type animationProps, animationTransition, buildClassString, buildScrollScenesModel, buildWithStyles, cleanProps, css, type cssShortKey, type cssShortKeys, type dynamic, getAnimationCurve, getAnimationTransition, getTooth, getToothShape, getZuzMap, isKeyCombination, type parallaxEffectProps, resolveToothId, setZuzMap, splitAtoms, useBase, useCalendar, useColorPicker, useContextMenu, useDialog, useDialogDirty, useDrawer, useDrawerDirty, useForm, useFx, useContextMenu as useMenu, useMorph, usePosition, useReducedMotion, useScrollScenes, useScrollView, useSnack, useTheme, useTimelineContext, useToast };
+export { ALERT, APPOINTMENT_STATUSES, AVATAR, Accordion, ActionBar, AgentChat, AgentChatProvider, Alert, AutoComplete, Avatar, Badge, Box, BubbleAttachmentType, BubbleMediaType, BubbleStatus, Button, ButtonState, CHART, CHECKBOX, COLORTHEME, Calendar, Carousel, Chart, Bubble as ChatBubble, ChatList, CheckBox, CodeBlock, ColorPicker, ColorScheme$1 as ColorScheme, ContextMenu, CookiesConsent, Countries, Cover, Cropper, Crumb, DATATYPE, DIALOG, DIALOG_ACTION_POSITION, DRAWER_SIDE, DatePicker, DependencyTree, Dialog, DialogContext, Drawer, DrawerContext, FILTER, FORMVALIDATION, FORMVALIDATION_STYLE, Fab, Fieldset, Filters, Flex, Form, Grid, Group, Icon, Image, Input, KeyBoardKeys as KeyboardKeys, KeysLabelMap, KeysMap, Label, LayersProvider, Lightbox, List, MagneticGrid, MediaPlayer, NetworkManager as NetworkStatus, ORIGIN, Odontogram, OriginType, Overlay, P, PACKAGE_NAME, PLACEMENTS, POSITION, PROGRESS, Pagination, PaginationStyle, Password, PhoneInput, PinInput, Position$1 as Position, ProgressBar, RADIO, Radio, SHEET, SHEET_ACTION_POSITION, SKELETON, SLIDER, SORT, SPINNER, ScrollView, Search, Segmented, Select, Segmented as SelectTabs, Sheet, Slider, ToastPosition as SnackPosition, ToastStyle as SnackStyle, ToastType as SnackType, Span, Spinner, Stack, Status, Steps, Switch, TEETH, TOOTH_SHAPES, TRANSITIONS, TRANSITION_CURVES, TabView, ForwardedTable as Table, TableOfContents, Terminal, Text, TextWheel, TextArea as Textarea, ThemeProvider, TimePicker, TimelineContext, TimelineProvider, Toast, ToastDefaultTitle, ToastPosition, Toast as ToastProvider, ToastStyle, ToastType, Token, ToolTip, ToothIcon, TreeView, Variant, VERSION as __ZUZJS_UI_VERSION, animationTransition, buildClassString, buildScrollScenesModel, buildWithStyles, cleanProps, configureZuzJIT, css, flushServerStyles, getAnimationCurve, getAnimationTransition, getServerStyleTag, getServerStyles, getTooth, getToothShape, getZuzMap, isKeyCombination, isZuzJITEnabled, resetZuzJIT, resolveDynamicToken, resolveToothId, setZuzMap, splitAtoms, useAgentChat, useBase, useCalendar, useColorPicker, useContextMenu, useDialog, useDialogDirty, useDrawer, useDrawerDirty, useForm, useFx, useIsomorphicLayoutEffect, useContextMenu as useMenu, useMorph, usePosition, useReducedMotion, useScrollScenes, useScrollView, useSnack, useTheme, useTimelineContext, useToast };
+export type { AccordionHandler, AccordionProps, ActionBarHandler, ActionBarItem, ActionBarProps, AgentActivityBlock, AgentActivityOptions, AgentApprovalOptions, AgentChatBrand, AgentChatContextValue, AgentChatProps, AgentChatProviderProps, AgentComposerControls, AgentComposerModel, AgentConnectionOptions, AgentToolInvocation, AlertHandler, AlertProps, AnimationTransition, Appearance, AppointmentStatus, AutoCompleteDynamicOptions, AutoCompleteProps, AvatarHandler, AvatarProps, BadgeProps, BoxProps, BubbleAttachment, BubbleProps, BubbleStylePreset, ButtonHandler, ButtonProps, CalendarAppointment, CalendarAppointmentOverlap, CalendarAppointmentRenderProps, CalendarChangeSource, CalendarDisabledDateInput, CalendarDisabledTimeRange, CalendarDragMode, CalendarNavUnit, CalendarProps, CalendarQuickOptionInput, CalendarQuickOptionLabel, CalendarRangeValue, CalendarTimeRange, CalendarTimeSlot, CalendarViewMode, CalendarWeekStartDay, CarouselEffect, CarouselProps, ChartProps, ChatDateLabelFormatter, ChatDateLabels, ChatListProps, ChatMessage, CheckBoxProps, CheckboxHandler, CodeBlockProps, CodeLanguage, ColorPickerLayerProps, ColorPickerProps, ColorSchemeProps, ColorValue, Column, ContextItem, ContextItemConfig, ContextMenuArrowAlign, ContextMenuArrowSide, ContextMenuHandler, ContextMenuProps, CookieConsentProps, Country, CoverProps, CropHandler, CropperProps, CrumbItem, CrumbProps, DatePickerMode, DatePickerProps, DependencyTreeNode, DependencyTreeProps, DependencyTreeRenderContext, DependencyTreeRenderNode, DialogActionHandler, DialogConfirmClose, DialogConfirmOptions, DialogContextType, DialogController, DialogHandler, DialogProps, DrawerConfirmClose, DrawerConfirmOptions, DrawerContextType, DrawerController, DrawerHandler, DrawerProps, FabPosition, FabProps, FieldsetProps, FilterProps, FlexProps, FormDataResult, FormHandler, FormInputs, FormProps, FormValidation, GridBreakpoints, GridProps, GroupProps, IconProps, ImageProps, InputMaskOptions, InputProps, KeyCombination, KeyboardKey, KeyboardKeyProps, LabelProps, LargeCalendarProps, LayerHandler, LayerItem, LayerType, LayersContextType, LayersController, LightboxProps, ListHandler, ListItem, ListItemMeta, ListItemObject, ListProps, ListRender, ListRenderContext, LoopMode, MagneticGridProps, MediaPlayerContextType, MediaPlayerController, MediaPlayerIcons, MediaPlayerProps, MenuItemProps, MorphOptions, NetworkManagerProps, NetworkManagerprops, OdontogramProps, OdontogramTheme, Option, OptionItemProps, OverlayProps, PaginationCallback, PaginationController, PaginationPage, PaginationPageItem, PaginationProps, PasswordProps, PhoneInputProps, PhoneInputValue, PinInputProps, Placement, ProgressBarProps, ProgressHandler, Props, QuickOption, RadioHandler, RadioProps, Row, RowSelectCallback, ScrollEntryConfig, ScrollSceneConfig, ScrollScenesConfig, ScrollScenesModel, ScrollTrackConfig, ScrollTrackKeyframe, ScrollViewDirection, ScrollViewProps, SearchHandler, SearchProps, Segment, SegmentController, SegmentItemProps, SegmentProps, SelectEditableChange, SelectEditableProps, SelectHandler, SelectInternalProps, SelectMultipleChange, SelectMultipleProps, SelectPrimitive, SelectProps, SelectSingleChange, SelectSingleProps, SelectSingleValue, SelectTokenizerProps, SelectValue, SheetActionHandler, SheetHandler, SheetProps, Skeleton, SliderController, SliderProps, ToastAction as SnackAction, SnackController, SpanProps, SpinnerProps, StackProps, Step, StepsProps, CheckboxHandler as SwitchHandler, SwitchProps, Tab, TabBodyProps, TabProps, TabViewHandler, TabViewProps, TableController, TableOfContentItem, TableOfContentsProps, TableProps, TableSortCallback, TerminalCommandFn, TerminalCommands, TerminalHandler, TerminalLine, TerminalProps, TextAreaProps, TextFxVariant, TextKind, TextProps, TextWheelHandler, TextWheelProps, TimePickerInputValue, TimePickerProps, TimePickerValue, TimelineConfig, TimelineContextValue, TimelineProviderProps, ToastAction, ToastProps, TokenProps, ToolTipController, ToolTipProps, ToolTipTransition, Tooth, ToothIconProps, ToothId, ToothRef, ToothShape, TreeItemHandler, TreeItemProps, TreeNode, TreeNodeIcons, TreeViewHandler, TreeViewProps, UseCalendarProps, UseCalendarReturn, UseScrollScenesReturn, ValidationResult, ValidationSchema, Value, ValueOf, VirtualScrollOptions, WithFormValidation, ZuzCommonValues, ZuzJITConfig, ZuzProps, ZuzStyleString, ZuzTimelineProp, animationProps, cssShortKey, cssShortKeys, dynamic, parallaxEffectProps };

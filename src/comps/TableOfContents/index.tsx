@@ -1,8 +1,9 @@
-import { useState } from "react"
-import Box from "../Box"
-import List from "../List"
-import { TableOfContentsProps } from "./types"
-import Text from "../Text"
+"use client";
+import { useId, useState } from "react";
+import Box from "../Box";
+import List from "../List";
+import { TableOfContentsProps } from "./types";
+import Text from "../Text";
 
 /**
  * TableOfContents component.
@@ -26,36 +27,51 @@ const TableOfContents = ({
     ...props
 } : TableOfContentsProps ) => {
 
-    const { title, items } = props
+    const { title, items = [], as, className, style, ...rest } = props;
 
     const [activeIndex, setActiveIndex] = useState(0);
+    const tocId = useId();
 
     const handleClick = (e: React.MouseEvent, index: number, tag: string) => {
         e.preventDefault(); // Stop URL from changing to #tag
         setActiveIndex(index);
         
         // Optional: Smooth scroll to the section manually
-        const element = document.getElementById(tag);
-        element?.scrollIntoView({ behavior: 'smooth' });
+        if (typeof document !== "undefined") {
+            const element = document.getElementById(tag);
+            element?.scrollIntoView({ behavior: 'smooth' });
+        }
     };
+
+    const hasItems = items.length > 0;
 
     return <Box 
         ref={ref}
-        as={`--table-of-contents rel flex cols`}>
+        role="navigation"
+        aria-label={typeof title === "string" ? title : "Table of contents"}
+        data-toc-id={tocId}
+        {...rest}
+        style={style}
+        className={className}
+        as={`--table-of-contents rel flex cols ${!hasItems ? "--toc-empty" : ""} ${as || ""}`.trim()}>
         
-        <Text as={`--toc-title`}>{title}</Text>
+        {title && <Text as={`--toc-title`}>{title}</Text>}
         
-        <List 
+        {hasItems && <List 
             items={items.map((item, index) => <a 
-                className={activeIndex == index ? `--toc-active` : ``}
+                key={item.tag || index}
+                aria-current={activeIndex === index ? "location" : undefined}
+                className={activeIndex === index ? `--toc-active` : ``}
                 style={{
                     anchorName: activeIndex === index ? '--toc-active' : 'none',
-                    color: activeIndex == index ? `var(--table-of-contents-color-active)` : `var(--table-of-contents-color)`
+                    color: activeIndex === index ? `var(--table-of-contents-color-active)` : `var(--table-of-contents-color)`
                 } as any}
                 onClick={(e) => handleClick(e, index, item.tag)}
-                href={`#${item.tag}`}>{item.label}</a>)} />
+                href={`#${item.tag}`}>{item.label}</a>)} />}
     </Box>
 
 }
+
+TableOfContents.displayName = `Zuz.TableOfContents`;
 
 export default TableOfContents

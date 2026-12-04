@@ -62,10 +62,12 @@ const Flex: FC<FlexProps> = ({
         className
     ].filter(Boolean).join(" ");
 
-    const flexStyle = {
-        ...style,
-        gap: typeof gap === "number" ? `${gap}px` : gap
-    };
+    const flexStyle = gap !== undefined
+        ? {
+            ...style,
+            gap: typeof gap === "number" ? `${gap}px` : gap
+        }
+        : style;
 
     return (
         <Box 

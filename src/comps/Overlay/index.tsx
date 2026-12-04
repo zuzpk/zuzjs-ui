@@ -28,17 +28,18 @@ export type OverlayProps = BoxProps & {
  */
 export const Overlay = forwardRef<HTMLDivElement, OverlayProps>((props, ref) => {
 
-    const { when, ...pops } = props
+    const { when, className, fx, ...pops } = props
 
     return <Box 
+        {...pops}
         ref={ref}
         aria-hidden={!when}
-        className={`--overlay fixed fill`}
+        className={`--overlay fixed fill ${className || ""}`.trim()}
         fx={{
             transition: TRANSITIONS.FadeIn,
             when,
-        }}
-        {...pops} />
+            ...fx,
+        }} />
 
 })
 

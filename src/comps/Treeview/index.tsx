@@ -1,4 +1,4 @@
-"use client"
+"use client";
 import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import Box from "../Box";
 import TreeItem from "./item";
@@ -26,42 +26,47 @@ import { TreeViewHandler, TreeViewProps } from "./types";
  */
 const TreeView = forwardRef<TreeViewHandler, TreeViewProps>((props, ref) => {
 
-    const { as, nodes, onNodeSelect, tag: treeViewTag, icons, roots, selected: _selected, ...rest } = props
-    const [ selected, setSelected ] = useState<string>(_selected!)
+    const { as, className, style, nodes = [], onNodeSelect, tag: treeViewTag, icons, roots = [], selected: _selected, ...rest } = props;
+    const [ selected, setSelected ] = useState<string>(_selected ?? "");
 
     useImperativeHandle(ref, () => ({ 
         getSelected: () => selected
-    }), [onNodeSelect])
+    }), [selected]);
 
     const handleSelect = (tag: string) => {
-        setSelected(tag)
-        onNodeSelect && onNodeSelect(tag)
-    }
+        setSelected(tag);
+        onNodeSelect?.(tag);
+    };
 
     useEffect(() => {
-        if(selected != _selected){
-            setSelected(_selected!)
+        if (_selected !== undefined && selected !== _selected) {
+            setSelected(_selected);
         }
-    }, [_selected])
+    }, [_selected, selected]);
 
-    return <Box className={`--treeview flex cols`}>
+    return <Box
+        role="tree"
+        {...rest}
+        as={as}
+        style={style}
+        className={`--treeview flex cols ${className || ""}`.trim()}>
         {nodes
             .filter(node => roots.includes(node.tag))
             .map(node => <TreeItem
                 key={`--node-${node.tag}`}
                 treeTag={treeViewTag ? `-${treeViewTag}` : ``}
                 selected={selected}
-                onSelect={e => handleSelect(e as string)}
+                onSelect={handleSelect}
                 icons={icons}
                 meta={node}
                 roots={roots}
                 expanded={node.expanded || false}
                 skeleton={rest.skeleton}
                 nodes={nodes} />)}
-    </Box>
+    </Box>;
 
-})
+});
 
-TreeView.displayName = `Zuz.TreeView`
+TreeView.displayName = `Zuz.TreeView`;
 
-export default TreeView
+export default TreeView;

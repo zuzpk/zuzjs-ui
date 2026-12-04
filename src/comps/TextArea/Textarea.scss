@@ -47,3 +47,13 @@ body{
     }
 
 }
+
+[color-scheme="dark"]{
+    body{
+        --command-box: var(--surface);
+        --command-box-shadow: 0px 2px 8px rgba(0, 0, 0, 0.45);
+        --command-box-border: 1px var(--border-primary) solid;
+        --command-item-text-color: var(--text-primary);
+        --command-item-hover: var(--muted-hover, rgba(255, 255, 255, 0.08));
+    }
+}

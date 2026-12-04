@@ -1,4 +1,6 @@
-import { forwardRef, useMemo } from "react";
+"use client";
+
+import { forwardRef, ReactNode, useMemo } from "react";
 import { useTheme } from "../../hooks/useColorScheme";
 import { Variant } from "../../types/enums";
 import Box from "../Box";
@@ -28,39 +30,52 @@ const KeyBoardKeys = forwardRef<HTMLDivElement, KeyboardKeyProps>(({
     keys,
     as,
     className,
-    variant
+    variant,
+    ...rest
 }, ref) => {
 
     const { variant: themeVariant } = useTheme(true)!
 
-    const _meta = useMemo(() => {
+    const _meta = useMemo<{ keys: KeyboardKey | KeyboardKey[]; children: ReactNode }>(() => {
         if ( isKeyCombination(keys) ){
-            let c = null
-            let ks : KeyboardKey[] = String(keys).split(`+`)
+            let c: ReactNode = null;
+            const ks : KeyboardKey[] = String(keys).split(`+`)
                 .reduce((pa, ca, i, nxt) => {
-                    if ( nxt[i+1] ){
-                        pa.push(ca as KeyboardKey)
+                    if ( i < nxt.length - 1 ){
+                        if (ca) pa.push(ca as KeyboardKey)
                     }
-                    else c = ca.toUpperCase()
+                    else if (ca) {
+                        c = ca.toUpperCase()
+                    }
                     return pa
                 }, [] as KeyboardKey[])
 
             return {
                 keys: ks,
-                children: c
+                children: c ?? (typeof children === "string" ? children.toUpperCase() : children)
             }
         }
         return {
             keys,
-            children: String(children).toUpperCase()
+            children: typeof children === "string" ? children.toUpperCase() : children
         }
-    }, [keys])
+    }, [keys, children])
 
-    return <Box as={`--keyboard-keys --${variant || themeVariant || Variant.Small} flex aic ${as} ${className}`.trim()}>
-        {( Array.isArray(_meta.keys) ? _meta.keys : [_meta.keys]).map((k) => <abbr
-            key={k}
+    const resolvedAs = [
+        `--keyboard-keys`,
+        `--${variant || themeVariant || Variant.Small}`,
+        `flex aic`,
+        ...(Array.isArray(as) ? as : as ? [as] : []),
+        ...(className ? [className] : [])
+    ].filter(Boolean).join(" ").trim();
+
+    const content = _meta.children;
+
+    return <Box {...rest} ref={ref} as={resolvedAs}>
+        {( Array.isArray(_meta.keys) ? _meta.keys : [_meta.keys]).map((k, i) => <abbr
+            key={`${k}-${i}`}
             title={KeysLabelMap[k]}>{KeysMap[k]}</abbr>)}
-        <Span>{_meta?.children ?? children}</Span>
+        {content !== undefined && content !== null && content !== "" ? <Span>{content}</Span> : null}
     </Box>
 
 })

@@ -94,8 +94,8 @@ body{
             --select-current-hover: var(--select-hover);
             --select-current-border: var(--select-border);
             --select-current-color: var(--text-primary);
-            --select-current-disabled-bg: var(--select-current-disabled-bg);
-            --select-current-disabled-color: var(--select-current-disabled-color);
+            --select-current-disabled-bg: var(--select);
+            --select-current-disabled-color: var(--select-option-color-disabled);
             --select-current-disabled-border: var(--select-border);
         }
 
@@ -313,7 +313,7 @@ body{
     .--select-options-head{
         opacity: 0.5;
     }
-    button.--select-option-item{
+    .--select-option-item{
         --select-option-indent: 0px;
         background: transparent;
         border: 0px;
@@ -326,13 +326,18 @@ body{
         gap: var(--select-option-gap);
         width: auto;
         overflow: hidden;
+        cursor: pointer;
+        user-select: none;
         padding-inline-start: calc(var(--padding-md-x) + var(--select-option-indent)) !important;
 
         --icon-color-1: var(--select-option-color);
         --icon-color-2: rgb(from var(--icon-color-1) r g b / var(--icon-alpha, 0.5));
 
-        &:disabled{
+        &:disabled,
+        &.--disabled,
+        &[aria-disabled="true"]{
             color: var(--text-primary-disabled);
+            cursor: not-allowed;
             &:hover{
                 background: transparent;
             }
@@ -342,7 +347,8 @@ body{
                 }
             }
         }
-        &:hover{
+        &:hover,
+        &.--active{
             background: var(--select-option-hover);
         }
         &.--selected{
@@ -446,7 +452,7 @@ body{
             padding: var(--padding-#{$size}-x);
         }
 
-        button.--select-option-item {
+        .--select-option-item {
             padding: calc(var(--padding-md-x) / 2) !important;
             padding-left: calc(var(--padding-md-x) + var(--select-option-indent)) !important;
             border-radius: var(--radius-#{$size}) !important;

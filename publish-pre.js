@@ -1,3 +1,4 @@
+import { execSync } from "child_process";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -29,17 +30,7 @@ const packages = [
 
 /**Backup Package.json to backupPath */
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"))
-fs.writeFileSync(backupPath, JSON.stringify(packageJson, null, 2))
-
-for(const pack of packages) {
-    const packPath = path.resolve(__dirname, "..", pack.id, "package.json")
-    const packJson = JSON.parse(fs.readFileSync(packPath, "utf8"))
-    packageJson.dependencies[pack.name] = `^${packJson.version}`
-}
-
-delete packageJson.scripts
-delete packageJson.devDependencies
-
+const previousVersion = packageJson.version
 const [ _major, _minor, _patch ] = packageJson.version.split(`.`)
 
 let major = +_major
@@ -56,10 +47,30 @@ if ( patch < 99 ) {
         minor = 0
         major += 1
     }
-}   
+}
 
-packageJson.version = `${major}.${minor}.${patch}`
+const nextVersion = `${major}.${minor}.${patch}`
 
-fs.writeFileSync(versionPath, `const VERSION = "${packageJson.version}";export default VERSION;`)
+fs.writeFileSync(versionPath, `const VERSION = "${nextVersion}";export default VERSION;`)
+
+try {
+    execSync("npm run build", { cwd: __dirname, stdio: "inherit" })
+} catch (err) {
+    fs.writeFileSync(versionPath, `const VERSION = "${previousVersion}";export default VERSION;`)
+    process.exit(err?.status ?? 1)
+}
+
+fs.writeFileSync(backupPath, JSON.stringify(packageJson, null, 2))
+
+for(const pack of packages) {
+    const packPath = path.resolve(__dirname, "..", pack.id, "package.json")
+    const packJson = JSON.parse(fs.readFileSync(packPath, "utf8"))
+    packageJson.dependencies[pack.name] = `^${packJson.version}`
+}
+
+delete packageJson.scripts
+delete packageJson.devDependencies
+
+packageJson.version = nextVersion
 
 fs.writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2))

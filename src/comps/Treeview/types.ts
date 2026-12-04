@@ -21,7 +21,7 @@ export type TreeViewProps = Omit<BoxProps, `tag`> & {
 }
 
 export interface TreeViewHandler {
-    getSelected?: () => String
+    getSelected?: () => string
 }
 
 export interface TreeNode {
@@ -34,15 +34,16 @@ export interface TreeNode {
     isHead?: boolean,
 }
 
-export type TreeItemProps = BoxProps & {
+export type TreeItemProps = Omit<BoxProps, "onSelect"> & {
     treeTag: string,
     meta: TreeNode,
     nodes: TreeNode[],
     expanded: boolean,
     roots: string[],
     onSelect: (tag : string) => void,
-    selected?: String,
-    icons?: TreeNodeIcons
+    selected?: string,
+    icons?: TreeNodeIcons,
+    visited?: Set<string>
 }
 
 export interface TreeItemHandler {

@@ -1,3 +1,4 @@
+"use client";
 import { useAnchor } from "@zuzjs/hooks";
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -115,7 +116,8 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
     } = props;
 
     const { style, className, rest } = useBase<'input'>(pops);
-    const { variant: themeVariant }  = useTheme(true)!;
+    const theme = useTheme(true);
+    const themeVariant = theme?.variant;
     const isSquare = kind === 'square';
     const isExpanded = kind === 'expanded';
 
@@ -132,12 +134,18 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
     const [alpha, setAlpha]       = useState(1);
     const [hexInput, setHexInput] = useState(() => rgbToHex(hsvToRgb(initHsv)));
 
+    const hsvRef   = useRef<HSV>(hsv);
+    const alphaRef = useRef<number>(alpha);
+    hsvRef.current   = hsv;
+    alphaRef.current = alpha;
+
     // sync controlled prop
     useEffect(() => {
         if (typeof colorValue !== 'undefined') {
             const rgb = hexToRgb(colorValue ?? '');
             if (rgb) {
                 const next = rgbToHsv(rgb);
+                hsvRef.current = next;
                 setHsv(next);
                 setHexInput(rgbToHex(rgb));
             }
@@ -145,6 +153,7 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
     }, [colorValue]);
 
     const _input      = useRef<HTMLInputElement>(null);
+    const _triggerRef = useRef<HTMLDivElement>(null);
     const _pop        = useRef<HTMLDivElement>(null);
     const _areaRef    = useRef<HTMLDivElement>(null);
     const _hueRef     = useRef<HTMLDivElement>(null);
@@ -152,6 +161,12 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
     const draggingArea  = useRef(false);
     const draggingHue   = useRef(false);
     const draggingAlpha = useRef(false);
+
+    const setInputRef = useCallback((node: HTMLInputElement | null) => {
+        _input.current = node;
+        if (typeof _ref === 'function') _ref(node);
+        else if (_ref && typeof _ref === 'object') (_ref as { current: HTMLInputElement | null }).current = node;
+    }, [_ref]);
 
     const closePicker = useCallback(() => {
         setChoosing(false);
@@ -162,39 +177,39 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
         const el = _areaRef.current;
         if (!el) return;
         const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
         const s = clamp(((e.clientX - rect.left) / rect.width) * 100);
         const v = clamp(100 - ((e.clientY - rect.top) / rect.height) * 100);
-        setHsv(prev => {
-            const next = { ...prev, s, v };
-            const hex  = rgbToHex(hsvToRgb(next));
-            setHexInput(hex);
-            onColorChange?.(buildColorValue(next, alpha));
-            return next;
-        });
-    }, [alpha, onColorChange]);
+        const next: HSV = { ...hsvRef.current, s, v };
+        hsvRef.current = next;
+        setHsv(next);
+        setHexInput(rgbToHex(hsvToRgb(next)));
+        onColorChange?.(buildColorValue(next, alphaRef.current));
+    }, [onColorChange]);
 
     const pickFromHue = useCallback((e: MouseEvent | React.MouseEvent) => {
         const el = _hueRef.current;
         if (!el) return;
         const rect = el.getBoundingClientRect();
+        if (rect.width <= 0) return;
         const h = clamp(((e.clientX - rect.left) / rect.width) * 360, 0, 360);
-        setHsv(prev => {
-            const next = { ...prev, h };
-            const hex  = rgbToHex(hsvToRgb(next));
-            setHexInput(hex);
-            onColorChange?.(buildColorValue(next, alpha));
-            return next;
-        });
-    }, [alpha, onColorChange]);
+        const next: HSV = { ...hsvRef.current, h };
+        hsvRef.current = next;
+        setHsv(next);
+        setHexInput(rgbToHex(hsvToRgb(next)));
+        onColorChange?.(buildColorValue(next, alphaRef.current));
+    }, [onColorChange]);
 
     const pickFromAlpha = useCallback((e: MouseEvent | React.MouseEvent) => {
         const el = _alphaRef.current;
         if (!el) return;
         const rect = el.getBoundingClientRect();
+        if (rect.width <= 0) return;
         const a = clamp(((e.clientX - rect.left) / rect.width) * 100) / 100;
+        alphaRef.current = a;
         setAlpha(a);
-        onColorChange?.(buildColorValue(hsv, a));
-    }, [hsv, onColorChange]);
+        onColorChange?.(buildColorValue(hsvRef.current, a));
+    }, [onColorChange]);
 
     useEffect(() => {
         const onMove = (e: MouseEvent) => {
@@ -247,7 +262,7 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
                 return;
             }
 
-            if (!_input.current?.contains(target) && !_pop.current?.contains(target)) {
+            if (!_triggerRef.current?.contains(target) && !_input.current?.contains(target) && !_pop.current?.contains(target)) {
                 setChoosing(false);
             }
         };
@@ -278,6 +293,7 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
     const trigger = useMemo(() => {
         if (isSquare) return (
             <Box
+                ref={_triggerRef}
                 as={`--color-picker --color-picker-square --${variant || themeVariant || Variant.Small} ${className}`}
                 onClick={() => setChoosing(prev => !prev)}
                 style={{ 
@@ -289,11 +305,10 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
                     style={{ backgroundColor: displayColor }}
                 />
                 <input
-                    ref={_input}
+                    ref={setInputRef}
                     readOnly
                     value={displayValue}
                     className={`--input ${variant ? `--${variant}` : ``} flex`.trim()}
-                    style={style}
                     onFocus={() => setChoosing(true)}
                     placeholder={placeholder ?? DEFAULT_HEX}
                     {...rest}
@@ -304,13 +319,14 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
         );
         return (
             <Box
+                ref={_triggerRef}
                 as={`--color-picker --${variant || themeVariant || Variant.Small} rel flex aic ${className}`}>
                 <Span
                     as={`--cp-swatch`}
                     style={{ backgroundColor: displayColor }}
                 />
                 <input
-                    ref={_input}
+                    ref={setInputRef}
                     readOnly
                     value={displayValue}
                     className={`--input ${variant ? `--${variant}` : ``} flex`.trim()}
@@ -322,7 +338,7 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
                 />
             </Box>
         );
-    }, [isSquare, className, displayColor, displayValue, placeholder, rest, style, themeVariant, variant]);
+    }, [isSquare, className, displayColor, displayValue, placeholder, rest, setInputRef, size, style, themeVariant, variant]);
 
     const { root, canUseDocument, floatingRef, floatingStyle } = useAnchor(isExpanded ? null : trigger, '--color-picker-anchor', {
         open: isExpanded ? false : choosing,
@@ -338,7 +354,12 @@ const ColorPicker = forwardRef<HTMLInputElement, ColorPickerProps>((props, _ref)
                 _pop.current = node;
                 if (!isExpanded) floatingRef.current = node;
             }}
-            style={isExpanded ? {} : { ...floatingStyle, zIndex: `var(--max-z-index)` }}
+            style={isExpanded ? {} : {
+                ...floatingStyle,
+                zIndex: `var(--max-z-index)`,
+                visibility: choosing ? 'visible' : 'hidden',
+                pointerEvents: choosing ? 'auto' : 'none',
+            }}
             fx={isExpanded ? undefined : {
                 from:     { y: 5, opacity: 0 },
                 to:       { y: 0, opacity: 1 },

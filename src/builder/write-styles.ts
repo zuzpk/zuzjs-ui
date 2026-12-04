@@ -11,7 +11,7 @@ import styleGenerator from "./style-generator";
 export function writeStylesToDisk(outPath: string) {
     const output = styleGenerator.getOutput();
     if (!fs.existsSync(dirname(outPath))) {
-        fs.mkdirSync(dirname(outPath));
+        fs.mkdirSync(dirname(outPath), { recursive: true });
     }
     fs.writeFileSync(outPath, output);
 }

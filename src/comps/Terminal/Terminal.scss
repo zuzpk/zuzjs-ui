@@ -39,7 +39,7 @@ body{
         white-space: pre-wrap;
         word-break: break-all;
         font-family: monospace;
-        font-size: 14px;
+        font-size: inherit;
         gap: 4px;
         span {
             display: inline;
@@ -56,7 +56,7 @@ body{
         outline: none;
         color: var(--terminal-color);
         font-family: monospace;
-        font-size: 14px;
+        font-size: inherit;
         flex: 1;
         caret-color: #00ff00;
     }
