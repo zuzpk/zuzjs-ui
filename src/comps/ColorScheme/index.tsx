@@ -73,7 +73,8 @@ const ColorScheme = forwardRef<HTMLDivElement, ColorSchemeProps>((props, ref) =>
         return items.findIndex((i) => i.tag === activeTag)
     }, [items, type, resolvedScheme, colorScheme])
     
-    if ( !mounted || selected == -1 ) return null;
+    if ( !mounted ) return null;
+    if ( (type == `system` || type == `switch`) && selected == -1 ) return null;
 
     return type == `system` || type == `switch` ? <Segmented 
         ref={ref as any}

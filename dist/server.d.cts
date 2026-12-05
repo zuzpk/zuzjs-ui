@@ -780,7 +780,7 @@ type Country = {
 
 declare const Countries: Country[];
 
-declare const VERSION = "1.1.46";
+declare const VERSION = "1.1.47";
 
 interface ZuzJITConfig {
     /** Enable runtime & SSR JIT CSS generation for dynamic `as` tokens not present in `zuzMap`. Default: `true`. */

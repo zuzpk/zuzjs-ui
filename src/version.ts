@@ -1,1 +1,1 @@
-const VERSION = "1.1.46";export default VERSION;
+const VERSION = "1.1.47";export default VERSION;
